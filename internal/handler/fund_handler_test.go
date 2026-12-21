@@ -218,7 +218,11 @@ type holdingsResponseEnvelope struct {
 
 type dashboardResponseEnvelope struct {
 	Success bool `json:"success"`
-	Data    struct {
+	Meta    *struct {
+		CacheStatus string `json:"cache_status"`
+	} `json:"meta"`
+	Data struct {
+		Fund     *domain.Fund `json:"fund"`
 		Estimate *struct {
 			ChangePercent string `json:"change_percent"`
 		} `json:"estimate"`
@@ -1473,6 +1477,68 @@ func TestResolveOfficialCloseInfoHidesAfterNineEvenIfHistoryExists(t *testing.T)
 	}
 }
 
+func TestGetHistoryHydratesMissingOfficialHistoryOnDemand(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	fundRepo := repository.NewMemoryFundRepository()
+	handler := NewFundHandler(nil, fundRepo, nil)
+	calls := 0
+	handler.SetFundHistoryLoader(func(ctx context.Context, fundID string, dates []string) error {
+		calls++
+		return fundRepo.SaveFundHistory(ctx, &domain.FundHistory{FundID: fundID, Date: "2026-12-18", NetAssetVal: decimal.RequireFromString("1.2345")})
+	})
+	router := gin.New()
+	router.GET("/api/v1/fund/:id/history", handler.GetHistory)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/fund/019204/history?days=30", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var response struct {
+		Data domain.FundHistorySeries `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if calls != 1 || len(response.Data.Points) != 1 || response.Data.Points[0].Date != "2026-12-18" {
+		t.Fatalf("calls=%d points=%+v", calls, response.Data.Points)
+	}
+}
+
+func TestGetDashboardKeepsKnownFundReadableWhenNoHoldingsEstimateExists(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	fundRepo := repository.NewMemoryFundRepository()
+	if err := fundRepo.SaveFund(context.Background(), &domain.Fund{ID: "019204", Name: "鹏华丰康债券C", Type: "bond", NetAssetVal: decimal.RequireFromString("1.0501")}); err != nil {
+		t.Fatal(err)
+	}
+	handler := &FundHandler{
+		valuationService: stubValuationService{estimateErr: service.ErrFundNoEffectiveHoldings, timeSeriesErr: service.ErrFundNoEffectiveHoldings},
+		fundRepo:         fundRepo,
+		dataLoader:       &stubTransientFundDataLoader{},
+	}
+	router := gin.New()
+	router.GET("/api/v1/fund/:id/dashboard", handler.GetDashboard)
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/fund/019204/dashboard?include_analysis=false", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var response dashboardResponseEnvelope
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if !response.Success || response.Data.Fund == nil || response.Data.Fund.ID != "019204" {
+		t.Fatalf("response = %+v", response.Data)
+	}
+	if response.Data.Estimate != nil || len(response.Data.TimeSeries) != 0 {
+		t.Fatalf("estimate=%+v timeseries=%+v", response.Data.Estimate, response.Data.TimeSeries)
+	}
+	if response.Meta == nil || response.Meta.CacheStatus != "estimate_unavailable" {
+		t.Fatalf("meta=%+v", response.Meta)
+	}
+}
 func TestGetHistoryReturnsRecentDailyNAVSeries(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

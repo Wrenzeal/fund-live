@@ -206,7 +206,7 @@ func (s *ValuationServiceImpl) backfillTimeSeries(ctx context.Context, fundID st
 		if warmupScheduled {
 			return nil, ErrFundDataWarmupInProgress
 		}
-		return nil, fmt.Errorf("no holdings available to build intraday time series for %s", fundID)
+		return nil, fmt.Errorf("%w: no holdings available to build intraday time series for %s", ErrFundNoEffectiveHoldings, fundID)
 	}
 
 	return s.buildWeightedTimeSeries(ctx, fund, holdings, targetDate)

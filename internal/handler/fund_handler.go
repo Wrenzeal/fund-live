@@ -33,6 +33,8 @@ type holdingsDisplayResolver interface {
 	ResolveDisplayHoldings(ctx context.Context, fundID string, fundName string) (*domain.FundHoldingsDisplay, error)
 }
 
+type fundHistoryLoader func(context.Context, string, []string) error
+
 type analysisRankingCandidateProvider interface {
 	ListRankingCandidateFundIDs(ctx context.Context, limit int) ([]string, error)
 }
@@ -66,6 +68,7 @@ type FundHandler struct {
 	sectorStore       fundSectorSnapshotStore
 	rankingCandidates analysisRankingCandidateProvider
 	snapshotStore     analysisSnapshotReader
+	historyLoader     fundHistoryLoader
 	coordinator       *service.FundAnalysisCoordinator
 	aiExplanation     *service.AIExplanationService
 }
@@ -86,6 +89,12 @@ func NewFundHandler(
 }
 
 // SetTransientFundDataLoader overrides the transient fund data loader used by read-only fund endpoints.
+func (h *FundHandler) SetFundHistoryLoader(loader fundHistoryLoader) {
+	if h != nil {
+		h.historyLoader = loader
+	}
+}
+
 func (h *FundHandler) SetTransientFundDataLoader(loader *service.FundDataLoader) {
 	if h != nil && loader != nil {
 		h.dataLoader = loader
@@ -426,10 +435,13 @@ func (h *FundHandler) GetDashboard(c *gin.Context) {
 
 	var estimateResponse *EstimateResponse
 	estimate, estimateErr := h.valuationService.CalculateEstimate(c.Request.Context(), fundID)
-	if estimateErr != nil && !errors.Is(estimateErr, service.ErrFundDataWarmupInProgress) {
+	if estimateErr != nil && !errors.Is(estimateErr, service.ErrFundDataWarmupInProgress) && !errors.Is(estimateErr, service.ErrFundNoEffectiveHoldings) {
 		statusCode, apiErr := mapEstimateErrorToResponse(estimateErr)
 		c.JSON(statusCode, APIResponse{Success: false, Error: apiErr})
 		return
+	}
+	if errors.Is(estimateErr, service.ErrFundNoEffectiveHoldings) {
+		cacheStatus = "estimate_unavailable"
 	}
 	if estimateErr == nil && estimate != nil {
 		estimateResponse = &EstimateResponse{
@@ -441,10 +453,14 @@ func (h *FundHandler) GetDashboard(c *gin.Context) {
 	}
 
 	timeSeries, timeSeriesErr := h.valuationService.GetIntradayTimeSeries(c.Request.Context(), fundID)
-	if timeSeriesErr != nil && !errors.Is(timeSeriesErr, service.ErrFundDataWarmupInProgress) {
+	if timeSeriesErr != nil && !errors.Is(timeSeriesErr, service.ErrFundDataWarmupInProgress) && !errors.Is(timeSeriesErr, service.ErrFundNoEffectiveHoldings) {
 		statusCode, apiErr := mapEstimateErrorToResponse(timeSeriesErr)
 		c.JSON(statusCode, APIResponse{Success: false, Error: apiErr})
 		return
+	}
+	if errors.Is(timeSeriesErr, service.ErrFundNoEffectiveHoldings) {
+		cacheStatus = "estimate_unavailable"
+		timeSeries = []domain.TimeSeriesPoint{}
 	}
 	if errors.Is(timeSeriesErr, service.ErrFundDataWarmupInProgress) {
 		cacheStatus = "warming"
@@ -751,6 +767,21 @@ func (h *FundHandler) GetHistory(c *gin.Context) {
 			Error:   &APIError{Code: "FUND_HISTORY_FAILED", Message: err.Error()},
 		})
 		return
+	}
+
+	if len(historiesByFundID[fundID]) == 0 && h.historyLoader != nil {
+		loadCtx, cancel := context.WithTimeout(c.Request.Context(), 15*time.Second)
+		loadErr := h.historyLoader(loadCtx, fundID, nil)
+		cancel()
+		if loadErr != nil {
+			c.JSON(http.StatusServiceUnavailable, APIResponse{Success: false, Error: &APIError{Code: "FUND_HISTORY_UNAVAILABLE", Message: loadErr.Error()}})
+			return
+		}
+		historiesByFundID, err = h.fundRepo.ListFundHistoriesByFundIDs(c.Request.Context(), []string{fundID}, days)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, APIResponse{Success: false, Error: &APIError{Code: "FUND_HISTORY_FAILED", Message: err.Error()}})
+			return
+		}
 	}
 
 	c.JSON(http.StatusOK, APIResponse{

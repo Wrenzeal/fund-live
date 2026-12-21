@@ -3,6 +3,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"sort"
@@ -15,6 +16,9 @@ import (
 	"github.com/shopspring/decimal"
 	"golang.org/x/sync/errgroup"
 )
+
+// ErrFundNoEffectiveHoldings means a fund is known but has no usable disclosed holdings for intraday pricing.
+var ErrFundNoEffectiveHoldings = errors.New("fund has no effective holdings")
 
 // ValuationServiceImpl implements the ValuationService interface.
 type ValuationServiceImpl struct {
@@ -344,12 +348,12 @@ func (s *ValuationServiceImpl) CalculateEstimate(ctx context.Context, fundID str
 			if warmupScheduled {
 				return nil, ErrFundDataWarmupInProgress
 			}
-			return nil, fmt.Errorf("no holdings found for feeder fund %s (target ETF resolution may have failed)", fundID)
+			return nil, fmt.Errorf("%w: no holdings found for feeder fund %s (target ETF resolution may have failed)", ErrFundNoEffectiveHoldings, fundID)
 		}
 		if warmupScheduled {
 			return nil, ErrFundDataWarmupInProgress
 		}
-		return nil, fmt.Errorf("no holdings found for fund: %s", fundID)
+		return nil, fmt.Errorf("%w: no holdings found for fund: %s", ErrFundNoEffectiveHoldings, fundID)
 	}
 
 	if fund.NetAssetVal.IsZero() && warmupScheduled {

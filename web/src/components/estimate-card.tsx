@@ -37,6 +37,7 @@ export function EstimateCard({ fundId, estimate, fund, isLoading, isCallAuction,
   const category = fund?.category_name || types[fund?.type || ''] || fund?.type
   const close = !isCallAuction ? estimate?.official_close : undefined
   const calculating = isLoading && !estimate && !isCallAuction
+  const unavailable = !isLoading && !estimate && !isCallAuction
   const time = lastUpdated && Number.isFinite(lastUpdated.getTime()) && lastUpdated.getFullYear() > 1
     ? lastUpdated.toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
     : null
@@ -62,10 +63,10 @@ export function EstimateCard({ fundId, estimate, fund, isLoading, isCallAuction,
         <>
           <div className="my-auto py-6 sm:py-7">
             <div className="flex items-center gap-2 text-sm text-theme-secondary">
-              预估涨跌幅{isValidating && <RefreshCw aria-label="正在更新" className="h-3.5 w-3.5 animate-spin" />}
+              {unavailable ? '暂无盘中估值' : '预估涨跌幅'}{isValidating && <RefreshCw aria-label="正在更新" className="h-3.5 w-3.5 animate-spin" />}
             </div>
             <div className={cn('mt-1.5 text-[clamp(2.75rem,4.5vw,4.5rem)] font-semibold leading-none tracking-[-0.045em] tabular-nums', changeTone(estimate?.change_percent))}>
-              {calculating ? <span className="text-2xl text-theme-muted">正在读取</span> : formatPercent(estimate?.change_percent).text}
+              {calculating ? <span className="text-2xl text-theme-muted">正在读取</span> : unavailable ? <span className="text-2xl text-theme-muted">暂无数据</span> : formatPercent(estimate?.change_percent).text}
             </div>
           </div>
           <dl className="grid grid-cols-2 gap-3 border-y border-[var(--card-border)] py-4 text-xs text-theme-secondary">
@@ -73,7 +74,7 @@ export function EstimateCard({ fundId, estimate, fund, isLoading, isCallAuction,
             <div><dt>前一日净值</dt><dd className="mt-1 break-words text-lg font-semibold tabular-nums text-theme-primary sm:text-xl">{nav(estimate?.prev_nav)}</dd></div>
           </dl>
           <div className="mt-3 flex flex-wrap justify-between gap-x-2 gap-y-1 text-xs leading-5 text-theme-muted">
-            <span className="break-all">来源：{estimate?.data_source || (isLoading ? '同步中' : '暂不可用')}</span>
+            <span className="break-all">来源：{estimate?.data_source || (isLoading ? '同步中' : unavailable ? '暂无可用估值模型' : '暂不可用')}</span>
             {time && <span>北京时间 {time}</span>}
           </div>
         </>
