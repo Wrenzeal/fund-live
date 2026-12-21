@@ -116,7 +116,7 @@ for name in ('fund-live-backend', 'fund-live-crawler'):
 require(shutil.which('gh'), 'Install gh in /usr/local/bin or /usr/bin first')
 help_text = subprocess.check_output(['gh', 'attestation', 'verify', '--help'], text=True)
 for flag in ('--source-digest', '--source-ref', '--signer-workflow', '--deny-self-hosted-runners', '--bundle', '--predicate-type'):
-    require(re.search(r'(?<!\S)' + flag + r'(?=\s|$)', help_text), f'gh attestation verify lacks {flag}')
+    require(re.search(r'(?<!\S)' + re.escape(flag) + r'(?=\s|[=\[]|$)', help_text), f'gh attestation verify lacks {flag}')
 PY
 
 if (( $# == 0 )); then
