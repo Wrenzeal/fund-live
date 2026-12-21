@@ -48,11 +48,12 @@ jobs:
           bash -n scripts/build-backend-release.sh
           systemd-analyze verify --man=no deploy/backend/fund-live-updater.{service,timer}
           python3 -B -m unittest discover -s deploy/backend -v
-      - name: Check Go code
-        run: |
-          go test -mod=readonly ./...
-          go vet -mod=readonly ./...
-          go mod verify
+      - name: Test Go packages on a UTC host
+        run: TZ=UTC go test -mod=readonly ./...
+      - name: Vet Go packages
+        run: go vet -mod=readonly ./...
+      - name: Verify module checksums
+        run: go mod verify
       - name: Package binaries and separate, manually installed updater
         run: |
           bash scripts/build-backend-release.sh dist

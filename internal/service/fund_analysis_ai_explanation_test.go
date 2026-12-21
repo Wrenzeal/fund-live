@@ -128,20 +128,20 @@ func TestCanReuseAIExplanationRequiresMatchingCacheKeyAndExpiry(t *testing.T) {
 	analysis := testAIExplanationAnalysis()
 	input := AIExplanationInput{
 		Analysis: analysis,
-		Now:      time.Date(2026, time.May, 8, 15, 0, 0, 0, time.Local),
+		Now:      mustShanghaiTime(t, "2026-05-08 15:00:00"),
 	}
 	explanation, err := NewAIExplanationService(nil).Explain(context.Background(), input)
 	if err != nil {
 		t.Fatalf("Explain() error = %v", err)
 	}
 	cacheKey := BuildAIExplanationCacheKey(input)
-	if !CanReuseAIExplanation(explanation, cacheKey, time.Date(2026, time.May, 8, 16, 0, 0, 0, time.Local)) {
+	if !CanReuseAIExplanation(explanation, cacheKey, mustShanghaiTime(t, "2026-05-08 16:00:00")) {
 		t.Fatalf("expected explanation to be reusable before expiry")
 	}
-	if CanReuseAIExplanation(explanation, "different-key", time.Date(2026, time.May, 8, 16, 0, 0, 0, time.Local)) {
+	if CanReuseAIExplanation(explanation, "different-key", mustShanghaiTime(t, "2026-05-08 16:00:00")) {
 		t.Fatalf("different cache key should not be reusable")
 	}
-	if CanReuseAIExplanation(explanation, cacheKey, time.Date(2026, time.May, 9, 0, 30, 0, 0, time.Local)) {
+	if CanReuseAIExplanation(explanation, cacheKey, mustShanghaiTime(t, "2026-05-09 00:30:00")) {
 		t.Fatalf("expired explanation should not be reusable")
 	}
 	hit := MarkAIExplanationSnapshotHit(explanation)
