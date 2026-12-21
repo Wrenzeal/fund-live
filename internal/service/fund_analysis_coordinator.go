@@ -236,14 +236,32 @@ func (c *FundAnalysisCoordinator) resolveClassificationHoldings(ctx context.Cont
 		}
 	}
 	if !hasEffectiveAnalysisHoldings(holdings) && c.holdingsResolver != nil {
-		resolvedHoldings, holdingsSource, resolveErr := c.holdingsResolver.GetHoldingsWithFallback(ctx, fundID, fund.Name)
-		if resolveErr != nil {
-			return nil, "", resolveErr
-		}
-		if len(resolvedHoldings) > 0 {
-			holdings = resolvedHoldings
-			if holdingsSource != "" && holdingsSource != fundID {
-				source = SectorSourceTargetETFFallback
+		if resolver, ok := c.holdingsResolver.(interface {
+			ResolveHoldingsWithFallback(context.Context, string, string) (HoldingsResolution, error)
+		}); ok {
+			resolution, resolveErr := resolver.ResolveHoldingsWithFallback(ctx, fundID, fund.Name)
+			if resolveErr != nil {
+				return nil, "", resolveErr
+			}
+			if len(resolution.Holdings) > 0 {
+				holdings = resolution.Holdings
+				switch resolution.SourceKind {
+				case HoldingsSourceTargetETF:
+					source = SectorSourceTargetETFFallback
+				case HoldingsSourcePortfolioShare:
+					source = SectorSourcePortfolioShare
+				}
+			}
+		} else {
+			resolvedHoldings, holdingsSource, resolveErr := c.holdingsResolver.GetHoldingsWithFallback(ctx, fundID, fund.Name)
+			if resolveErr != nil {
+				return nil, "", resolveErr
+			}
+			if len(resolvedHoldings) > 0 {
+				holdings = resolvedHoldings
+				if holdingsSource != "" && holdingsSource != fundID {
+					source = SectorSourceTargetETFFallback
+				}
 			}
 		}
 	}

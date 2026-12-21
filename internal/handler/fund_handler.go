@@ -29,6 +29,10 @@ type holdingsFallbackResolver interface {
 	GetHoldingsWithFallback(ctx context.Context, fundID string, fundName string) ([]domain.StockHolding, string, error)
 }
 
+type holdingsResolutionResolver interface {
+	ResolveHoldingsWithFallback(ctx context.Context, fundID string, fundName string) (service.HoldingsResolution, error)
+}
+
 type holdingsDisplayResolver interface {
 	ResolveDisplayHoldings(ctx context.Context, fundID string, fundName string) (*domain.FundHoldingsDisplay, error)
 }
@@ -1157,6 +1161,20 @@ func (h *FundHandler) getClassificationOverride(ctx context.Context, fundID stri
 	return h.sectorStore.GetClassificationOverride(ctx, fundID)
 }
 
+func formatHoldingsResolutionSource(kind service.HoldingsSourceKind, sourceFundID string) string {
+	if strings.TrimSpace(sourceFundID) == "" {
+		return ""
+	}
+	switch kind {
+	case service.HoldingsSourcePortfolioShare:
+		return "portfolio_share:" + sourceFundID
+	case service.HoldingsSourceTargetETF:
+		return "target_etf:" + sourceFundID
+	default:
+		return ""
+	}
+}
+
 // GetHoldings handles fund holdings requests.
 // GET /api/v1/fund/:id/holdings
 func (h *FundHandler) GetHoldings(c *gin.Context) {
@@ -1222,13 +1240,23 @@ func (h *FundHandler) GetHoldings(c *gin.Context) {
 	dataSource := ""
 
 	if !hasEffectiveFundHoldings(holdings) && h.holdingsResolver != nil {
-		resolvedHoldings, holdingsSource, resolveErr := h.holdingsResolver.GetHoldingsWithFallback(c.Request.Context(), fundID, fund.Name)
-		if resolveErr != nil {
-			log.Printf("⚠️ Holdings resolver fallback failed for %s: %v", fundID, resolveErr)
-		} else if len(resolvedHoldings) > 0 {
-			holdings = resolvedHoldings
-			if holdingsSource != "" && holdingsSource != fundID {
-				dataSource = "target_etf:" + holdingsSource
+		if resolver, ok := h.holdingsResolver.(holdingsResolutionResolver); ok {
+			resolution, resolveErr := resolver.ResolveHoldingsWithFallback(c.Request.Context(), fundID, fund.Name)
+			if resolveErr != nil {
+				log.Printf("⚠️ Holdings resolver fallback failed for %s: %v", fundID, resolveErr)
+			} else if len(resolution.Holdings) > 0 {
+				holdings = resolution.Holdings
+				dataSource = formatHoldingsResolutionSource(resolution.SourceKind, resolution.SourceFundID)
+			}
+		} else {
+			resolvedHoldings, holdingsSource, resolveErr := h.holdingsResolver.GetHoldingsWithFallback(c.Request.Context(), fundID, fund.Name)
+			if resolveErr != nil {
+				log.Printf("⚠️ Holdings resolver fallback failed for %s: %v", fundID, resolveErr)
+			} else if len(resolvedHoldings) > 0 {
+				holdings = resolvedHoldings
+				if holdingsSource != "" && holdingsSource != fundID {
+					dataSource = "target_etf:" + holdingsSource
+				}
 			}
 		}
 	}

@@ -274,6 +274,7 @@ func (s *ValuationServiceImpl) CalculateEstimate(ctx context.Context, fundID str
 	// Step 2: Get holdings (with feeder fund resolution)
 	var holdings []domain.StockHolding
 	var holdingsSource string = fundID // Track which fund's holdings we're using
+	holdingsSourceKind := HoldingsSourceDirect
 
 	// First try direct holdings
 	holdings, err = s.fundRepo.GetFundHoldings(ctx, fundID)
@@ -313,12 +314,20 @@ func (s *ValuationServiceImpl) CalculateEstimate(ctx context.Context, fundID str
 		}
 	}
 
-	// If no effective holdings and we have a fund resolver, try feeder fund resolution
+	// If no effective holdings and we have a resolver, try a verified portfolio-share
+	// fallback first, then the existing feeder/ETF resolution. The source kind is
+	// important: an A/C share fallback must be valued from its stocks, not as an ETF.
 	if trackedETFCode == "" && !hasEffectiveHoldings(holdings) && s.fundResolver != nil {
-		holdings, holdingsSource, err = s.fundResolver.GetHoldingsWithFallback(ctx, fundID, fund.Name)
-		if err != nil {
-			log.Printf("⚠️ Feeder fund resolution failed for %s: %v", fundID, err)
-			// Continue with empty holdings - will fail below
+		resolution, resolveErr := s.fundResolver.ResolveHoldingsWithFallback(ctx, fundID, fund.Name)
+		holdings = resolution.Holdings
+		holdingsSource = resolution.SourceFundID
+		holdingsSourceKind = resolution.SourceKind
+		if resolution.WarmupScheduled {
+			warmupScheduled = true
+		}
+		if resolveErr != nil {
+			log.Printf("⚠️ Holdings resolution failed for %s: %v", fundID, resolveErr)
+			// Continue with empty holdings; the caller below will preserve warming/no-data semantics.
 		}
 	}
 
@@ -361,7 +370,7 @@ func (s *ValuationServiceImpl) CalculateEstimate(ctx context.Context, fundID str
 	}
 
 	// Log if using fallback holdings
-	if holdingsSource != fundID && trackedETFCode == "" {
+	if holdingsSource != fundID && trackedETFCode == "" && holdingsSourceKind == HoldingsSourceTargetETF {
 		log.Printf("📊 Using holdings from target ETF %s for feeder fund %s", holdingsSource, fundID)
 
 		quoteSource, _ := s.resolveQuoteProvider(ctx)
@@ -397,6 +406,9 @@ func (s *ValuationServiceImpl) CalculateEstimate(ctx context.Context, fundID str
 	estimate := s.calculateWeightedEstimate(fund, holdings, quotes, quoteSource)
 	if dataSourceLabel != "" {
 		estimate.DataSource = dataSourceLabel
+	}
+	if holdingsSourceKind == HoldingsSourcePortfolioShare && holdingsSource != "" && holdingsSource != fundID {
+		estimate.DataSource = fmt.Sprintf("同基金份额披露持仓（%s）", holdingsSource)
 	}
 
 	// Step 6: Store time series point for intraday chart

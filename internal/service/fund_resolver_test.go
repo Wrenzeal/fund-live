@@ -379,3 +379,83 @@ func TestParseFundDetailResolutionHintsHTML(t *testing.T) {
 		t.Fatalf("tracking target = %s, want 中证5G通信主题指数", hints.TrackingTarget)
 	}
 }
+
+func TestFundResolverUsesPortfolioShareFallbackForMissingDirectDisclosure(t *testing.T) {
+	ctx := context.Background()
+	repo := repository.NewMemoryFundRepository()
+	if err := repo.SaveFund(ctx, &domain.Fund{
+		ID:      "123456",
+		Name:    "示例科技混合C",
+		Company: "示例基金公司",
+		Type:    "hybrid",
+	}); err != nil {
+		t.Fatalf("SaveFund(C) error = %v", err)
+	}
+	if err := repo.SaveFund(ctx, &domain.Fund{
+		ID:      "123457",
+		Name:    "示例科技混合A",
+		Company: "示例基金公司",
+		Type:    "hybrid",
+	}); err != nil {
+		t.Fatalf("SaveFund(A) error = %v", err)
+	}
+	if err := repo.SaveHoldings(ctx, "123457", []domain.StockHolding{{
+		StockCode:       "688001",
+		StockName:       "华兴科技",
+		Exchange:        domain.ExchangeSH,
+		HoldingRatio:    decimal.RequireFromString("8.25"),
+		ReportingPeriod: "2026Q3",
+	}}); err != nil {
+		t.Fatalf("SaveHoldings(A) error = %v", err)
+	}
+
+	resolver := &FundResolver{fundRepo: repo}
+	resolution, err := resolver.ResolveHoldingsWithFallback(ctx, "123456", "示例科技混合C")
+	if err != nil {
+		t.Fatalf("ResolveHoldingsWithFallback() error = %v", err)
+	}
+	if resolution.SourceFundID != "123457" {
+		t.Fatalf("source fund = %q, want 123457", resolution.SourceFundID)
+	}
+	if resolution.SourceKind != HoldingsSourcePortfolioShare {
+		t.Fatalf("source kind = %q, want %q", resolution.SourceKind, HoldingsSourcePortfolioShare)
+	}
+	if len(resolution.Holdings) != 1 || resolution.Holdings[0].StockCode != "688001" {
+		t.Fatalf("holdings = %+v, want the A-share disclosed holding", resolution.Holdings)
+	}
+}
+
+func TestFundResolverDoesNotUsePortfolioShareFallbackForFeederFund(t *testing.T) {
+	ctx := context.Background()
+	repo := repository.NewMemoryFundRepository()
+	if err := repo.SaveFund(ctx, &domain.Fund{
+		ID:      "223456",
+		Name:    "示例指数ETF联接C",
+		Company: "示例基金公司",
+		Type:    "index",
+	}); err != nil {
+		t.Fatalf("SaveFund(C) error = %v", err)
+	}
+	if err := repo.SaveFund(ctx, &domain.Fund{
+		ID:      "223457",
+		Name:    "示例指数ETF联接A",
+		Company: "示例基金公司",
+		Type:    "index",
+	}); err != nil {
+		t.Fatalf("SaveFund(A) error = %v", err)
+	}
+	if err := repo.SaveHoldings(ctx, "223457", []domain.StockHolding{{
+		StockCode:    "688002",
+		StockName:    "华兴芯片",
+		Exchange:     domain.ExchangeSH,
+		HoldingRatio: decimal.RequireFromString("8.25"),
+	}}); err != nil {
+		t.Fatalf("SaveHoldings(A) error = %v", err)
+	}
+
+	resolver := &FundResolver{fundRepo: repo}
+	resolution, _ := resolver.ResolveHoldingsWithFallback(ctx, "223456", "示例指数ETF联接C")
+	if resolution.SourceKind == HoldingsSourcePortfolioShare {
+		t.Fatalf("feeder fund incorrectly used portfolio-share fallback: %+v", resolution)
+	}
+}

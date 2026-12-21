@@ -77,9 +77,38 @@ func (s *gormFundMappingStore) Save(ctx context.Context, mapping *database.FundM
 		FirstOrCreate(&record).Error
 }
 
-// FundResolver handles resolution of feeder funds to their target ETFs.
-// It keeps a persistent mapping and uses deterministic Eastmoney search instead
-// of AI so runtime behavior stays predictable.
+// HoldingsSourceKind describes where a fallback holdings snapshot came from.
+// A portfolio-share fallback is deliberately distinct from a target ETF: the former
+// must be valued with its disclosed stock holdings, while the latter may be valued
+// directly from the instrument quote.
+type HoldingsSourceKind string
+
+const (
+	HoldingsSourceDirect         HoldingsSourceKind = "direct"
+	HoldingsSourceTargetETF      HoldingsSourceKind = "target_etf"
+	HoldingsSourcePortfolioShare HoldingsSourceKind = "portfolio_share"
+)
+
+// HoldingsResolution contains the holdings used for calculation and their provenance.
+type HoldingsResolution struct {
+	Holdings        []domain.StockHolding
+	SourceFundID    string
+	SourceKind      HoldingsSourceKind
+	WarmupScheduled bool
+}
+
+// knownPortfolioShareMappings contains only relationships confirmed by an official
+// share-class notice. Keep this list intentionally small; unknown A/C pairs are
+// discovered conservatively from the catalog and matching portfolio names below.
+var knownPortfolioShareMappings = map[string][]string{
+	"029367": {"007639"},
+	"007639": {"029367"},
+}
+
+// FundResolver handles resolution of feeder funds to their target ETFs and, when
+// direct disclosures are absent, conservative fallback to another share class of
+// the same fund portfolio. It keeps persistent ETF mappings and uses deterministic
+// catalog/search behavior instead of AI so runtime behavior stays predictable.
 type FundResolver struct {
 	mappingStore    fundMappingStore
 	fundRepo        domain.FundRepository
@@ -185,14 +214,45 @@ func (r *FundResolver) ResolveDisplayHoldings(ctx context.Context, fundID string
 	return nil, nil
 }
 
-// GetHoldingsWithFallback returns holdings for a fund, with fallback to the target ETF for feeder funds.
+// GetHoldingsWithFallback returns holdings for a fund, with fallback to a verified
+// same-portfolio share class or, for feeder funds, the target ETF.
+//
+// This legacy-shaped wrapper keeps existing callers source-compatible. New code that
+// needs to distinguish a portfolio-share fallback from an ETF fallback should call
+// ResolveHoldingsWithFallback instead.
 func (r *FundResolver) GetHoldingsWithFallback(ctx context.Context, fundID string, fundName string) ([]domain.StockHolding, string, error) {
+	resolution, err := r.ResolveHoldingsWithFallback(ctx, fundID, fundName)
+	return resolution.Holdings, resolution.SourceFundID, err
+}
+
+// ResolveHoldingsWithFallback resolves the best available disclosed holdings source.
+// Direct holdings always win. A/C share fallback is only attempted for non-feeder
+// funds and is accepted only when the normalized portfolio name and share-class
+// suffix match (or an explicit official mapping is present).
+func (r *FundResolver) ResolveHoldingsWithFallback(ctx context.Context, fundID string, fundName string) (HoldingsResolution, error) {
+	resolution := HoldingsResolution{
+		SourceFundID: strings.TrimSpace(fundID),
+		SourceKind:   HoldingsSourceDirect,
+	}
+
 	holdings, err := r.fundRepo.GetFundHoldings(ctx, fundID)
 	if err != nil {
-		return nil, fundID, err
+		return resolution, err
 	}
+	resolution.Holdings = holdings
 	if hasEffectiveHoldings(holdings) {
-		return holdings, fundID, nil
+		return resolution, nil
+	}
+
+	// A/C (or other share-class) funds commonly disclose one portfolio for only
+	// one share. Do this before feeder ETF resolution, but never treat a 联接基金's
+	// other share as a stock portfolio: those funds are handled by ETF resolution.
+	if !IsFeederFund(fundName) {
+		if shareResolution, ok, shareErr := r.resolvePortfolioShareHoldings(ctx, fundID, fundName); shareErr != nil {
+			log.Printf("⚠️ Portfolio-share holdings resolution failed for %s: %v", fundID, shareErr)
+		} else if ok {
+			return shareResolution, nil
+		}
 	}
 
 	allowSearchFallback := IsFeederFund(fundName)
@@ -210,13 +270,13 @@ func (r *FundResolver) GetHoldingsWithFallback(ctx context.Context, fundID strin
 		log.Printf("✅ Found existing mapping: %s -> %s", fundID, targetCode)
 		holdings, err := r.loadTargetHoldingsWithFallback(ctx, targetCode)
 		if err != nil {
-			return nil, fundID, fmt.Errorf("failed to get holdings for target ETF %s: %w", targetCode, err)
+			return HoldingsResolution{SourceFundID: targetCode, SourceKind: HoldingsSourceTargetETF}, fmt.Errorf("failed to get holdings for target ETF %s: %w", targetCode, err)
 		}
 		if hasEffectiveHoldings(holdings) {
-			return holdings, targetCode, nil
+			return HoldingsResolution{Holdings: holdings, SourceFundID: targetCode, SourceKind: HoldingsSourceTargetETF}, nil
 		}
 		log.Printf("⚠️ Cached target ETF %s has no holdings, will fallback to direct quote", targetCode)
-		return nil, targetCode, nil
+		return HoldingsResolution{SourceFundID: targetCode, SourceKind: HoldingsSourceTargetETF}, nil
 	}
 
 	detailHints, err := r.fetchResolutionHints(ctx, fundID)
@@ -230,42 +290,152 @@ func (r *FundResolver) GetHoldingsWithFallback(ctx context.Context, fundID strin
 
 		holdings, err := r.loadTargetHoldingsWithFallback(ctx, targetCode)
 		if err != nil {
-			return nil, fundID, fmt.Errorf("failed to get holdings for target ETF %s: %w", targetCode, err)
+			return HoldingsResolution{SourceFundID: targetCode, SourceKind: HoldingsSourceTargetETF}, fmt.Errorf("failed to get holdings for target ETF %s: %w", targetCode, err)
 		}
 		if hasEffectiveHoldings(holdings) {
-			return holdings, targetCode, nil
+			return HoldingsResolution{Holdings: holdings, SourceFundID: targetCode, SourceKind: HoldingsSourceTargetETF}, nil
 		}
 
 		log.Printf("⚠️ Target ETF %s has no holdings, will fallback to direct quote", targetCode)
-		return nil, targetCode, nil
+		return HoldingsResolution{SourceFundID: targetCode, SourceKind: HoldingsSourceTargetETF}, nil
 	}
 
 	if !allowSearchFallback {
-		return nil, fundID, nil
+		return resolution, nil
 	}
 
 	if cachedMapping != nil && !cachedMapping.IsResolved && !r.shouldRetryFailedMapping(cachedMapping) {
 		log.Printf("ℹ️ Recent unresolved mapping cached for %s, skipping target ETF re-resolution during cooldown", fundID)
-		return nil, fundID, fmt.Errorf("target ETF resolution temporarily skipped after recent failure")
+		return resolution, fmt.Errorf("target ETF resolution temporarily skipped after recent failure")
 	}
 
 	targetCode, err := r.resolveAndSaveMapping(ctx, fundID, fundName, detailHints)
 	if err != nil {
-		return nil, fundID, fmt.Errorf("failed to resolve target ETF: %w", err)
+		return resolution, fmt.Errorf("failed to resolve target ETF: %w", err)
 	}
 	if targetCode == "" {
-		return nil, fundID, fmt.Errorf("could not find target ETF for feeder fund: %s", fundName)
+		return resolution, fmt.Errorf("could not find target ETF for feeder fund: %s", fundName)
 	}
 
 	holdings, err = r.loadTargetHoldingsWithFallback(ctx, targetCode)
-
-	// Some target ETFs do not expose stock holdings. The caller can then fall back to direct ETF quotes.
 	if err != nil || len(holdings) == 0 {
 		log.Printf("⚠️ Target ETF %s has no holdings, will fallback to direct quote", targetCode)
-		return nil, targetCode, nil
+		return HoldingsResolution{SourceFundID: targetCode, SourceKind: HoldingsSourceTargetETF}, nil
 	}
 
-	return holdings, targetCode, nil
+	return HoldingsResolution{Holdings: holdings, SourceFundID: targetCode, SourceKind: HoldingsSourceTargetETF}, nil
+}
+
+func (r *FundResolver) resolvePortfolioShareHoldings(ctx context.Context, fundID, fundName string) (HoldingsResolution, bool, error) {
+	candidateCodes := append([]string(nil), knownPortfolioShareMappings[strings.TrimSpace(fundID)]...)
+
+	baseName, shareClass := splitPortfolioShareClass(fundName)
+	if (baseName == "" || shareClass == "") && len(candidateCodes) == 0 {
+		return HoldingsResolution{}, false, nil
+	}
+
+	sourceCompany := ""
+	if r.fundRepo != nil {
+		if sourceFund, err := r.fundRepo.GetFundByID(ctx, fundID); err == nil && sourceFund != nil {
+			sourceCompany = normalizeFundName(sourceFund.Company)
+		}
+	}
+
+	if r.fundRepo != nil {
+		candidates, err := r.fundRepo.SearchFunds(ctx, baseName, 20)
+		if err != nil {
+			log.Printf("⚠️ Failed to search portfolio share candidates for %s: %v", fundID, err)
+		} else {
+			for _, candidate := range candidates {
+				if candidate == nil || candidate.ID == fundID {
+					continue
+				}
+				candidateBase, candidateClass := splitPortfolioShareClass(candidate.Name)
+				if candidateBase != baseName || candidateClass == "" || candidateClass == shareClass {
+					continue
+				}
+				candidateCodes = append(candidateCodes, candidate.ID)
+			}
+		}
+	}
+
+	seen := make(map[string]struct{}, len(candidateCodes))
+	for _, candidateCode := range candidateCodes {
+		candidateCode = strings.TrimSpace(candidateCode)
+		if candidateCode == "" || candidateCode == fundID {
+			continue
+		}
+		if _, exists := seen[candidateCode]; exists {
+			continue
+		}
+		seen[candidateCode] = struct{}{}
+
+		candidateFund, err := r.fundRepo.GetFundByID(ctx, candidateCode)
+		if err != nil {
+			continue
+		}
+		if len(knownPortfolioShareMappings[fundID]) == 0 {
+			if candidateFund == nil {
+				continue
+			}
+			candidateBase, candidateClass := splitPortfolioShareClass(candidateFund.Name)
+			if candidateBase != baseName || candidateClass == "" || candidateClass == shareClass {
+				continue
+			}
+			candidateCompany := normalizeFundName(candidateFund.Company)
+			if sourceCompany != "" && candidateCompany != "" && sourceCompany != candidateCompany {
+				continue
+			}
+		}
+
+		holdings, warmupScheduled, loadErr := r.loadPortfolioShareHoldingsWithFallback(ctx, candidateCode)
+		if loadErr != nil && len(holdings) == 0 {
+			continue
+		}
+		if hasEffectiveHoldings(holdings) || warmupScheduled {
+			return HoldingsResolution{
+				Holdings:        holdings,
+				SourceFundID:    candidateCode,
+				SourceKind:      HoldingsSourcePortfolioShare,
+				WarmupScheduled: warmupScheduled,
+			}, true, nil
+		}
+	}
+
+	return HoldingsResolution{}, false, nil
+}
+
+func (r *FundResolver) loadPortfolioShareHoldingsWithFallback(ctx context.Context, sourceCode string) ([]domain.StockHolding, bool, error) {
+	holdings, err := r.fundRepo.GetFundHoldings(ctx, sourceCode)
+	if err == nil && hasEffectiveHoldings(holdings) {
+		return holdings, false, nil
+	}
+	if r.dataLoader == nil {
+		return holdings, false, err
+	}
+	_, cachedHoldings, cached := r.dataLoader.PeekCachedFundData(sourceCode)
+	if cached && hasEffectiveHoldings(cachedHoldings) {
+		return cachedHoldings, false, nil
+	}
+	return holdings, r.dataLoader.ScheduleEnsureFundData(sourceCode), err
+}
+
+func splitPortfolioShareClass(name string) (string, string) {
+	value := strings.TrimSpace(name)
+	if value == "" {
+		return "", ""
+	}
+	shareClass := ""
+	for _, suffix := range []string{"A", "B", "C", "D", "E", "F", "I"} {
+		for _, pattern := range []string{suffix, suffix + "类", "（" + suffix + "）", "(" + suffix + ")"} {
+			if strings.HasSuffix(value, pattern) {
+				shareClass = suffix
+				value = strings.TrimSpace(strings.TrimSuffix(value, pattern))
+				return normalizeFundName(value), shareClass
+			}
+		}
+	}
+	return normalizeFundName(value), ""
 }
 
 func (r *FundResolver) getCachedMapping(ctx context.Context, feederCode string) (*database.FundMapping, error) {
