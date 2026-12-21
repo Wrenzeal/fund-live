@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Wallet } from "lucide-react";
 import { AccountAreaShell } from "@/components/account-area-shell";
 import { ActionButton } from "@/components/ui/action-button";
@@ -17,6 +18,7 @@ import { HoldingRecordComposer } from "@/components/holding-record-composer";
 import { HoldingReminderPanel } from "@/components/holding-reminder-panel";
 import {
   HoldingsWorkspaceNav,
+  resolveWorkspaceTab,
   type HoldingWorkspaceTab,
 } from "@/components/holdings-workspace-nav";
 import { HoldingsViewControls } from "@/components/holdings-view-controls";
@@ -64,7 +66,41 @@ import {
 } from "@/lib/holding-display";
 
 type HoldingViewMode = "aggregate" | "detail";
+type RecordKind = "buy" | "opening";
+
+function setWorkspaceParams(params: URLSearchParams, tab: HoldingWorkspaceTab, kind: RecordKind) {
+  if (tab === "summary") params.delete("tab");
+  else params.set("tab", tab);
+  if (tab === "record" && kind === "opening") params.set("recordKind", kind);
+  else params.delete("recordKind");
+}
+
+function navigateWorkspace(tab: HoldingWorkspaceTab, kind: RecordKind = "buy") {
+  const url = new URL(window.location.href);
+  setWorkspaceParams(url.searchParams, tab, kind);
+  if (url.href !== window.location.href) window.history.pushState(null, "", url);
+}
+
+function HoldingsLoading() {
+  return (
+    <AccountAreaShell title="我的持仓" description="">
+      <div className="glass h-64 animate-pulse rounded-xl border border-[var(--card-border)]" />
+    </AccountAreaShell>
+  );
+}
+
 export default function HoldingsPage() {
+  return (
+    <Suspense fallback={<HoldingsLoading />}>
+      <HoldingsWorkspace />
+    </Suspense>
+  );
+}
+
+function HoldingsWorkspace() {
+  const params = useSearchParams();
+  const activeWorkspaceTab = resolveWorkspaceTab(params.get("tab"));
+  const recordKind = params.get("recordKind") === "opening" ? "opening" : "buy";
   const { user, isLoading } = useCurrentUser();
   const marketStatus = useMarketStatus();
   const [transactionFundFilter, setTransactionFundFilter] = useState("all");
@@ -119,12 +155,6 @@ export default function HoldingsPage() {
   const [tradeDate, setTradeDate] = useState("");
   const [tradeTiming, setTradeTiming] = useState<TradeTiming>("before_close");
   const [viewMode, setViewMode] = useState<HoldingViewMode>("aggregate");
-  const [recordKind, setRecordKind] = useState<'buy' | 'opening'>('buy');
-  const [workspaceTab, setWorkspaceTab] =
-    useState<HoldingWorkspaceTab>("summary");
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('tab') === 'ledger') setWorkspaceTab('ledger');
-  }, []);
   const [metricScope, setMetricScope] =
     useState<HoldingMetricScope>("official");
   const [sortMode, setSortMode] = useState<HoldingSortMode>("default");
@@ -460,7 +490,6 @@ export default function HoldingsPage() {
     viewMode === "aggregate"
       ? `当前仅显示部分就绪或完全未就绪的基金，共 ${activeDisplayCount}/${holdingAggregates.length} 只。`
       : `当前仅显示待确认份额、待同步官方净值或真实口径未就绪的记录，共 ${activeDisplayCount}/${holdings.length} 条。`;
-  const activeWorkspaceTab = workspaceTab;
 
   const handleAddHolding = async () => {
     setFeedback(null);
@@ -511,7 +540,7 @@ export default function HoldingsPage() {
       );
       setNote("");
       setImportedTradeAt('');
-      setWorkspaceTab("summary");
+      navigateWorkspace("summary");
       setFeedback({
         type: "success",
         message: pricingDatePreview
@@ -529,18 +558,12 @@ export default function HoldingsPage() {
     }
   };
 
-  if (isLoading) {
-    return (
-      <AccountAreaShell
-        title="持仓明细"
-        description="记录本金、确认份额和盈亏。"
-      >
-        <div className="glass h-64 animate-pulse rounded-xl border border-[var(--card-border)]" />
-      </AccountAreaShell>
-    );
-  }
+  if (isLoading) return <HoldingsLoading />;
 
   if (!user) {
+    const destination = new URLSearchParams();
+    setWorkspaceParams(destination, activeWorkspaceTab, recordKind);
+    const returnTo = encodeURIComponent(destination.size ? `/holdings?${destination}` : "/holdings");
     return (
       <AccountAreaShell
         title="持仓明细"
@@ -552,10 +575,10 @@ export default function HoldingsPage() {
           description="登录后即可保存和管理基金持仓。"
           action={
             <div className="flex justify-center gap-3">
-              <ActionButton href="/auth/login?returnTo=%2Fholdings" variant="subtle">
+              <ActionButton href={`/auth/login?returnTo=${returnTo}`} variant="subtle">
                 去登录
               </ActionButton>
-              <ActionButton href="/auth/register?returnTo=%2Fholdings" variant="primary">
+              <ActionButton href={`/auth/register?returnTo=${returnTo}`} variant="primary">
                 去注册
               </ActionButton>
             </div>
@@ -566,17 +589,16 @@ export default function HoldingsPage() {
   }
 
   return (
-    <AccountAreaShell
-      title="我的持仓"
-      description="看清还持有多少钱，记下每一次买入与调整。"
-    >
-      <div className="holdings-workspace space-y-4">
+    <AccountAreaShell title="我的持仓" description="">
+      <div className="holdings-workspace space-y-3 sm:space-y-4">
         {feedback && <HoldingFeedbackBanner feedback={feedback} />}
 
         <HoldingsWorkspaceNav
-          holdingCount={holdings.length}
+          holdingCount={isHoldingsLoading || holdingsError ? 0 : holdings.length}
+          metricScope={metricScope}
+          onMetricScopeChange={setMetricScope}
           activeTab={activeWorkspaceTab}
-          onTabChange={setWorkspaceTab}
+          onTabChange={navigateWorkspace}
         />
 
         {isHoldingsLoading ? (
@@ -589,19 +611,40 @@ export default function HoldingsPage() {
           </div>
         ) : <>
 
-        {holdings.length > 0 && activeWorkspaceTab !== "record" && activeWorkspaceTab !== "ledger" && activeWorkspaceTab !== "tools" && (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex rounded-xl border border-[var(--card-border)] p-1" aria-label="净值口径">
-              {([['official', '官方净值'], ['estimate', '盘中预估']] as const).map(([scope, label]) => (
-                <button key={scope} type="button" aria-pressed={metricScope === scope} onClick={() => setMetricScope(scope)} className={`min-h-11 rounded-lg px-4 text-sm transition-colors ${metricScope === scope ? 'bg-[var(--input-bg)] font-semibold text-theme-primary' : 'text-theme-secondary hover:text-theme-primary'}`}>{label}</button>
-              ))}
-            </div>
-            <span className="text-xs text-theme-secondary">预估仅供参考，实际以基金公告净值为准</span>
+        {activeWorkspaceTab === "record" && (
+          <div role="group" aria-label="持仓录入类型" className="flex flex-wrap gap-2">
+            {([["buy", "记录买入"], ["opening", "录入已有持仓"]] as const).map(([kind, label]) => (
+              <ActionButton
+                key={kind}
+                type="button"
+                className={recordKind === kind ? "border-accent bg-accent-soft" : ""}
+                aria-pressed={recordKind === kind}
+                onClick={() => navigateWorkspace("record", kind)}
+              >{label}</ActionButton>
+            ))}
           </div>
         )}
-
-        {activeWorkspaceTab === "record" && <div className="flex flex-wrap gap-2" aria-label="持仓录入类型"><ActionButton type="button" className={recordKind === 'buy' ? 'border-[var(--accent-primary)] bg-accent-soft' : ''} aria-pressed={recordKind === 'buy'} onClick={() => setRecordKind('buy')}>记录买入</ActionButton><ActionButton type="button" className={recordKind === 'opening' ? 'border-[var(--accent-primary)] bg-accent-soft' : ''} aria-pressed={recordKind === 'opening'} onClick={() => setRecordKind('opening')}>录入已有持仓</ActionButton></div>}
-        {activeWorkspaceTab === "record" && recordKind === 'opening' && <HoldingOpeningComposer fundID={resolvedFundID} fundName={resolvedFundName} query={query} results={results} today={todayTradeDate} previousTradingDay={previousTradeDate} onQueryChange={value => { setQuery(value); setSelectedFundID(''); setSelectedFundName(''); }} onSelectFund={fund => { setSelectedFundID(fund.id); setSelectedFundName(fund.name); setQuery(fund.name); }} onSave={async payload => { const result = await addOpeningHolding(payload); setWorkspaceTab('summary'); setFeedback({ type: 'success', message: result?.real_metrics_ready ? '已有持仓已登记，可查看官方市值与持有盈亏。' : '已有份额与成本已保存，正在补齐官方净值。' }); return result; }} />}
+        {activeWorkspaceTab === "record" && recordKind === "opening" && (
+          <HoldingOpeningComposer
+            fundID={resolvedFundID}
+            fundName={resolvedFundName}
+            query={query}
+            results={results}
+            today={todayTradeDate}
+            previousTradingDay={previousTradeDate}
+            onQueryChange={value => { setQuery(value); setSelectedFundID(""); setSelectedFundName(""); }}
+            onSelectFund={fund => { setSelectedFundID(fund.id); setSelectedFundName(fund.name); setQuery(fund.name); }}
+            onSave={async payload => {
+              const result = await addOpeningHolding(payload);
+              navigateWorkspace("summary");
+              setFeedback({
+                type: "success",
+                message: result?.real_metrics_ready ? "已有持仓已登记，可查看官方市值与持有盈亏。" : "已有份额与成本已保存，正在补齐官方净值。",
+              });
+              return result;
+            }}
+          />
+        )}
         {activeWorkspaceTab === "record" && recordKind === 'buy' && (
           <HoldingRecordComposer
             query={query}
@@ -644,16 +687,22 @@ export default function HoldingsPage() {
           />
         )}
 
-        {holdings.length === 0 && activeWorkspaceTab === "summary" && (
+        {holdings.length === 0 && (activeWorkspaceTab === "summary" || activeWorkspaceTab === "risk") && (
           <EmptyState
-            icon={<Wallet className="h-10 w-10" />}
-            title="从第一笔记录开始"
-            description="已有基金可直接登记持有份额与剩余成本，或按同一净值日的市值与持有盈亏换算；新买入单独记录。"
-            action={<div className="flex flex-wrap justify-center gap-3"><ActionButton variant="primary" onClick={() => { setRecordKind('opening'); setWorkspaceTab('record'); }}>录入已有持仓</ActionButton><ActionButton variant="subtle" onClick={() => { setRecordKind('buy'); setWorkspaceTab('record'); }}>记录第一笔</ActionButton><ActionButton variant="subtle" onClick={() => setWorkspaceTab('tools')}>导入历史记录</ActionButton></div>}
+            icon={<Wallet className="size-8" />}
+            title={activeWorkspaceTab === "risk" ? "暂无可复核的持仓" : "从第一笔记录开始"}
+            description="已有基金可登记份额与剩余成本，或用同一净值日的市值和持有盈亏换算。新买入请单独记录。"
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <ActionButton variant="primary" onClick={() => navigateWorkspace("record", "opening")}>录入已有持仓</ActionButton>
+                <ActionButton onClick={() => navigateWorkspace("record")}>记录第一笔</ActionButton>
+                <ActionButton variant="ghost" onClick={() => navigateWorkspace("tools")}>导入历史记录</ActionButton>
+              </div>
+            }
           />
         )}
 
-        {holdings.length > 0 && (activeWorkspaceTab === "summary" || activeWorkspaceTab === "list") && (
+        {holdings.length > 0 && activeWorkspaceTab === "summary" && (
           <>
             <HoldingsSummaryMetrics
               holdings={holdings}
@@ -678,7 +727,7 @@ export default function HoldingsPage() {
               }
             />
 
-            {hasActiveFilter && (
+            {hasActiveFilter && activeDisplayCount > 0 && (
               <StatusBanner
                 className="mb-6"
                 tone="warning"
@@ -689,7 +738,7 @@ export default function HoldingsPage() {
                       setShowIncompleteOnly(false);
                       setFilterMode("all");
                     }}
-                    className="shrink-0 text-left text-xs font-medium text-warning underline-offset-4 hover:underline sm:text-right"
+                    className="min-h-11 shrink-0 text-left text-sm font-medium text-warning underline-offset-4 hover:underline sm:text-right"
                   >
                     取消筛选
                   </button>
@@ -746,6 +795,7 @@ export default function HoldingsPage() {
 
         {holdings.length > 0 && activeWorkspaceTab === "risk" && (
           <>
+            {metricScope === "estimate" && <p className="text-sm text-warning">预估仅供参考，实际以基金公告净值为准。</p>}
             <HoldingPortfolioHealthPanel
               compact
               holdings={holdings}
@@ -806,7 +856,6 @@ export default function HoldingsPage() {
 
         {activeWorkspaceTab === "tools" && (
           <>
-            <p className="text-sm leading-6 text-theme-secondary">请先选择导入已有持仓或买入记录。已有持仓不会记成新买入；导入按行新增，不会覆盖现有持仓。</p>
             {holdings.length > 0 && <HoldingReconciliationPanel compact holdings={holdings} transactions={holdingTransactions} />}
             <HoldingImportPanel
               compact
@@ -821,7 +870,7 @@ export default function HoldingsPage() {
                       ? `已导入 ${result.created_count}/${result.total} 行${result.failed_count ? `，${result.failed_count} 行需修正。` : "。"}`
                       : "导入完成。",
                   });
-                  if (result && result.created_count > 0 && result.failed_count === 0) setWorkspaceTab("summary");
+                  if (result && result.created_count > 0 && result.failed_count === 0) navigateWorkspace("summary");
                   return result;
                 } catch (error) {
                   setFeedback({
@@ -841,13 +890,12 @@ export default function HoldingsPage() {
                 setSelectedFundID(draft.fundID);
                 setSelectedFundName(matchedAggregate?.fund?.name || "");
                 setQuery(matchedAggregate?.fund?.name || draft.fundID);
-                setRecordKind('buy');
                 setImportedTradeAt(draft.tradeAt);
                 const importedDate = new Date(draft.tradeAt);
                 if (!Number.isNaN(importedDate.getTime())) { setTradeDate(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(importedDate)); setTradeTiming(resolveTradeTimingFromServerClock(importedDate)); }
                 setAmount(draft.amount);
                 setNote(draft.note);
-                setWorkspaceTab("record");
+                navigateWorkspace("record");
                 setFeedback({
                   type: "success",
                   message:

@@ -21,7 +21,7 @@ interface TrendPoint {
   date: string
   shortDate: string
   nav: number
-  dailyReturn: number
+  dailyReturn: number | null
 }
 
 interface HistoryTrendTooltipProps {
@@ -43,14 +43,14 @@ function buildTrendData(points: FundHistoryPoint[]): TrendPoint[] {
   return points
     .map((point) => {
       const nav = parseDecimal(point.net_asset_val)
-      if (nav === null) {
+      if (nav === null || nav <= 0) {
         return null
       }
       return {
         date: point.date,
         shortDate: point.date.slice(5),
         nav,
-        dailyReturn: parseDecimal(point.daily_return) ?? 0,
+        dailyReturn: parseDecimal(point.daily_return),
       }
     })
     .filter((point): point is TrendPoint => point !== null)
@@ -80,14 +80,14 @@ function HistoryTrendTooltip({ active, payload }: HistoryTrendTooltipProps) {
     return null
   }
 
-  const isUp = point.dailyReturn >= 0
+  const isUp = point.dailyReturn !== null && point.dailyReturn > 0
 
   return (
     <div className="rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)]/95 px-3 py-2 text-xs shadow-none backdrop-blur-xl">
       <div className="font-semibold text-theme-primary">{point.date}</div>
       <div className="mt-1 text-theme-secondary">净值 {formatNav(point.nav)}</div>
-      <div className={cn('mt-1 font-semibold', isUp ? 'text-up' : 'text-down')}>
-        日涨跌 {formatPercent(point.dailyReturn)}
+      <div className={cn('mt-1 font-semibold', !point.dailyReturn ? 'text-theme-secondary' : isUp ? 'text-up' : 'text-down')}>
+        日涨跌 {point.dailyReturn === null ? '--' : formatPercent(point.dailyReturn)}
       </div>
     </div>
   )
@@ -133,19 +133,19 @@ export function FundHistoryTrend({
   }
 
   return (
-    <section className={cn('relative overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)]/40', compact ? 'h-20 p-0' : 'p-5 md:p-6', className)}>
+    <section aria-label={compact ? undefined : title || '官方净值走势'} className={cn('relative overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)]/40', compact ? 'h-20 p-0' : 'p-5 md:p-6', className)}>
       {!compact && (
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <div className="text-sm font-semibold text-theme-primary">{title || `近 ${days} 日官方净值走势`}</div>
+            <div className="text-base font-semibold text-theme-primary">{title || `近 ${days} 日官方净值走势`}</div>
             <div className="mt-1 text-xs leading-5 text-theme-muted">
               {description || '只展示每日官方收盘净值，不与盘中估值混算。'}
             </div>
             <div className="mt-1 text-xs text-theme-secondary">{first.date} 至 {last.date} · {data.length} 条已公布记录</div>
           </div>
           <div className="rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-right">
-            <div className="text-[10px] tracking-[0.18em] text-theme-muted">区间变化</div>
-            <div className={cn('mt-1 text-lg font-semibold', isPositive ? 'text-up' : 'text-down')}>{formatPercent(change)}</div>
+            <div className="text-xs text-theme-muted">区间变化</div>
+            <div className={cn('mt-1 text-lg font-semibold', data.length < 2 || !change ? 'text-theme-primary' : isPositive ? 'text-up' : 'text-down')}>{data.length > 1 ? formatPercent(change) : '--'}</div>
           </div>
         </div>
       )}
@@ -200,24 +200,23 @@ export function FundHistoryTrend({
                 stroke: 'rgba(255,255,255,0.86)',
                 strokeWidth: 1.5,
               }}
-              isAnimationActive={!compact}
-              animationDuration={700}
+              isAnimationActive={false}
             />
           </AreaChart>
         </ResponsiveContainer>
       </div>
 
       {!compact && (
-        <div className="mt-4 grid gap-3 text-xs text-theme-secondary sm:grid-cols-3">
-          <div className="rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2">
+        <div className="mt-4 flex flex-wrap justify-between gap-3 border-t border-[var(--card-border)] pt-3 text-xs text-theme-secondary">
+          <div className="tabular-nums">
             <div className="text-theme-muted">起点净值</div>
             <div className="mt-1 font-semibold text-theme-primary">{formatNav(first?.nav)}</div>
           </div>
-          <div className="rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2">
+          <div className="tabular-nums">
             <div className="text-theme-muted">最新净值</div>
             <div className="mt-1 font-semibold text-theme-primary">{formatNav(last?.nav)}</div>
           </div>
-          <div className="rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2">
+          <div className="tabular-nums">
             <div className="text-theme-muted">最新日期</div>
             <div className="mt-1 font-semibold text-theme-primary">{last?.date || '--'}</div>
           </div>

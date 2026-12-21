@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Bell, Bug, Check, ChevronDown, Layers3, Loader2, LogOut, Radio, ShieldCheck, ShieldUser, Wallet } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { logout, updateQuoteSourcePreference, useCurrentUser, type QuoteSource } from '@/hooks/use-auth'
@@ -78,10 +78,22 @@ export function UserAccountMenu() {
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [isUpdatingQuoteSource, setIsUpdatingQuoteSource] = useState(false)
 
+  const trigger = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!isOpen) return
+    const close = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setIsOpen(false)
+      trigger.current?.focus()
+    }
+    document.addEventListener('keydown', close)
+    return () => document.removeEventListener('keydown', close)
+  }, [isOpen])
+
   if (isLoading) {
     return (
       <div className="flex">
-        <div className="glass h-11 w-28 animate-pulse rounded-xl border border-[var(--card-border)] md:w-36" />
+        <div className="glass h-11 w-12 animate-pulse rounded-xl border border-[var(--card-border)] md:w-36" />
       </div>
     )
   }
@@ -157,27 +169,28 @@ export function UserAccountMenu() {
       <button
         type="button"
         onClick={() => setIsOpen((open) => !open)}
+        ref={trigger}
         aria-label={`打开${displayName}的账户菜单`}
         aria-expanded={isOpen}
         className={cn(
-          'flex items-center gap-2 rounded-xl border border-[var(--input-border)] px-2.5 py-2.5 transition-colors md:gap-3 md:px-3',
+          'flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border border-[var(--input-border)] p-0.5 transition-colors md:px-2',
           'glass hover:bg-[var(--input-bg)]'
         )}
       >
         <AccountAvatar src={user.avatar_url} displayName={displayName} size="sm" />
 
-        <div className="hidden min-w-0 text-left lg:block">
+        <div className="hidden min-w-0 text-left 2xl:block">
           <div className="max-w-36 truncate text-sm font-semibold text-theme-primary">{displayName}</div>
           <div className="max-w-36 truncate text-xs text-theme-muted">{user.email}</div>
         </div>
 
-        <ChevronDown className={cn('h-4 w-4 text-theme-muted transition-transform', isOpen && 'rotate-180')} />
+        <ChevronDown className={cn('hidden h-4 w-4 text-theme-muted transition-transform md:block', isOpen && 'rotate-180')} />
       </button>
 
       {isOpen && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
-          <div className="absolute right-0 top-full z-50 mt-3 w-[calc(100vw-1.5rem)] max-w-96 sm:w-96">
+          <div className="absolute -right-[50px] top-full z-50 mt-2 max-h-[calc(100dvh-5rem)] w-[calc(100vw-1.5rem)] max-w-96 overflow-y-auto rounded-xl shadow-[var(--popover-shadow)] sm:right-0 sm:w-96">
             <div className="glass switcher-dropdown-panel overflow-hidden rounded-xl border border-[var(--card-border)] shadow-none">
               <div className="border-b border-[var(--card-border)] px-4 py-4">
                 <div className="mb-3 flex items-center gap-3">

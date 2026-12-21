@@ -122,6 +122,28 @@ function trackConsoleErrors(page: Page) {
 }
 
 test.describe('market research workspace', () => {
+  test('only links to available research sections and keeps anchor targets clear of sticky navigation', async ({ page }) => {
+    const state = await mockResearch(page)
+    state.failOverview = true
+    await page.goto('/research')
+    await expect(page.getByText(/测试行情服务离线/)).toBeVisible()
+    const nav = page.getByRole('navigation', { name: '研究页定位' })
+    await expect(nav).toHaveCount(0)
+    state.failOverview = false
+    await page.getByRole('button', { name: '刷新研究数据' }).click()
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    for (const width of [390, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 850 })
+      await nav.getByRole('link', { name: '走势对比' }).click()
+      await expect.poll(() => page.evaluate(() => {
+        const header = document.querySelector('.app-topbar')!.getBoundingClientRect()
+        const bar = document.querySelector('.research-anchor-nav')!.getBoundingClientRect()
+        const target = document.querySelector('#comparison')!.getBoundingClientRect()
+        return bar.top >= header.bottom - 1 && target.top >= bar.bottom - 1 && target.top < innerHeight
+      })).toBe(true)
+    }
+  })
+
   test('works without login and applies instrument, chart and study parameters', async ({ page }) => {
     const consoleErrors = trackConsoleErrors(page)
     const state = await mockResearch(page)

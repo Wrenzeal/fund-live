@@ -39,6 +39,7 @@ function MiniTrendTooltip({ active, payload }: MiniTrendTooltipProps) {
   const label = `${isUp ? '+' : ''}${value.toFixed(2)}%`
   const timestamp = payload[0]?.payload?.timestamp
   const timeLabel = timestamp ? new Date(timestamp).toLocaleTimeString('zh-CN', {
+    timeZone: 'Asia/Shanghai',
     hour: '2-digit',
     minute: '2-digit',
   }) : ''

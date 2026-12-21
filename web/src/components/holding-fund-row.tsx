@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import Link from 'next/link'
 import { Gift, MinusCircle, Pencil, Save, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { useFund, type FundEstimate } from '@/hooks/use-fund-data'
@@ -11,6 +11,7 @@ import {
 } from '@/lib/holding-sources'
 import { cn } from '@/lib/utils'
 import { resolveHoldingMetrics } from '@/lib/holding-display'
+import { DatePicker } from '@/components/ui/date-picker'
 import { holdingMoney, holdingTone } from '@/components/holdings-summary-metrics'
 
 import {
@@ -46,6 +47,29 @@ interface HoldingFundRowProps {
   onSell: (payload: SellHoldingPayload) => Promise<void> | void
   onRecordDividend: (payload: DividendHoldingPayload) => Promise<void> | void
   onAdjustShares: (payload: AdjustHoldingSharesPayload) => Promise<void> | void
+}
+
+function HoldingDateField({ label, value, onChange, disabled, warning }: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  disabled?: boolean
+  warning?: boolean
+}) {
+  const id = useId()
+  return (
+    <div className="min-w-0 space-y-2 text-xs text-theme-secondary">
+      <label htmlFor={id} className="block">{label}</label>
+      <DatePicker
+        id={id}
+        calendarName={label}
+        value={value}
+        disabled={disabled}
+        onChange={onChange}
+        className={cn('rounded-xl py-2.5 outline-none transition-colors', warning ? 'focus:border-warning/60' : 'focus:border-accent/60')}
+      />
+    </div>
+  )
 }
 
 export function HoldingFundRow({
@@ -363,7 +387,7 @@ export function HoldingFundRow({
   }
 
   return (
-    <div data-testid="holding-detail-row" className="space-y-3">
+    <form data-testid="holding-detail-row" className="space-y-3" onSubmit={(event) => event.preventDefault()}>
       <div className="space-y-4 rounded-xl border border-[var(--card-border)] p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
@@ -542,25 +566,17 @@ export function HoldingFundRow({
                 placeholder="例如 1.2345"
               />
             </label>
-            <label className="space-y-2 text-xs text-theme-secondary">
-              <span>确认净值日</span>
-              <input
-                type="date"
-                value={form.confirmedNavDate}
-                disabled={isOpening}
-                onChange={(event) => updateForm({ confirmedNavDate: event.target.value })}
-                className="min-h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2.5 text-sm text-theme-primary outline-none transition-colors focus:border-accent/60"
-              />
-            </label>
-            <label className="space-y-2 text-xs text-theme-secondary">
-              <span>{isOpening ? '持仓登记日期' : '申购日期'}</span>
-              <input
-                type="date"
-                value={form.tradeDate}
-                onChange={(event) => updateForm({ tradeDate: event.target.value })}
-                className="min-h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2.5 text-sm text-theme-primary outline-none transition-colors focus:border-accent/60"
-              />
-            </label>
+            <HoldingDateField
+              label="确认净值日"
+              value={form.confirmedNavDate}
+              disabled={isOpening}
+              onChange={(confirmedNavDate) => updateForm({ confirmedNavDate })}
+            />
+            <HoldingDateField
+              label={isOpening ? '持仓登记日期' : '申购日期'}
+              value={form.tradeDate}
+              onChange={(tradeDate) => updateForm({ tradeDate })}
+            />
             <label className="space-y-2 text-xs text-theme-secondary">
               <span>校正来源</span>
               <select
@@ -600,7 +616,7 @@ export function HoldingFundRow({
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => void handleSaveCorrection()}
+              onClick={(event) => { if (event.currentTarget.form?.reportValidity()) void handleSaveCorrection() }}
               disabled={isSaving}
               className="inline-flex items-center gap-2 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] px-4 py-2.5 text-sm font-semibold text-theme-primary shadow-none transition-transform hover:-translate-y-0.5 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
             >
@@ -664,15 +680,11 @@ export function HoldingFundRow({
                 placeholder="红利再投时填写"
               />
             </label>
-            <label className="space-y-2 text-xs text-theme-secondary">
-              <span>分红日期</span>
-              <input
-                type="date"
-                value={dividendForm.tradeDate}
-                onChange={(event) => updateDividendForm({ tradeDate: event.target.value })}
-                className="min-h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2.5 text-sm text-theme-primary outline-none transition-colors focus:border-accent/60"
-              />
-            </label>
+            <HoldingDateField
+              label="分红日期"
+              value={dividendForm.tradeDate}
+              onChange={(tradeDate) => updateDividendForm({ tradeDate })}
+            />
             <label className="space-y-2 text-xs text-theme-secondary">
               <span>来源</span>
               <select
@@ -717,7 +729,7 @@ export function HoldingFundRow({
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => void handleSaveDividend()}
+              onClick={(event) => { if (event.currentTarget.form?.reportValidity()) void handleSaveDividend() }}
               disabled={isDividendSaving}
               className="inline-flex items-center gap-2 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] px-4 py-2.5 text-sm font-semibold text-theme-primary shadow-none transition-transform hover:-translate-y-0.5 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
             >
@@ -783,24 +795,16 @@ export function HoldingFundRow({
                 placeholder="可选"
               />
             </label>
-            <label className="space-y-2 text-xs text-theme-secondary">
-              <span>净值日</span>
-              <input
-                type="date"
-                value={adjustmentForm.confirmedNavDate}
-                onChange={(event) => updateAdjustmentForm({ confirmedNavDate: event.target.value })}
-                className="min-h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2.5 text-sm text-theme-primary outline-none transition-colors focus:border-accent/60"
-              />
-            </label>
-            <label className="space-y-2 text-xs text-theme-secondary">
-              <span>调整日期</span>
-              <input
-                type="date"
-                value={adjustmentForm.tradeDate}
-                onChange={(event) => updateAdjustmentForm({ tradeDate: event.target.value })}
-                className="min-h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2.5 text-sm text-theme-primary outline-none transition-colors focus:border-accent/60"
-              />
-            </label>
+            <HoldingDateField
+              label="净值日"
+              value={adjustmentForm.confirmedNavDate}
+              onChange={(confirmedNavDate) => updateAdjustmentForm({ confirmedNavDate })}
+            />
+            <HoldingDateField
+              label="调整日期"
+              value={adjustmentForm.tradeDate}
+              onChange={(tradeDate) => updateAdjustmentForm({ tradeDate })}
+            />
             <label className="space-y-2 text-xs text-theme-secondary">
               <span>来源</span>
               <select
@@ -833,7 +837,7 @@ export function HoldingFundRow({
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => void handleSaveAdjustment()}
+              onClick={(event) => { if (event.currentTarget.form?.reportValidity()) void handleSaveAdjustment() }}
               disabled={isAdjustmentSaving}
               className="inline-flex items-center gap-2 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] px-4 py-2.5 text-sm font-semibold text-theme-primary shadow-none transition-transform hover:-translate-y-0.5 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
             >
@@ -889,15 +893,12 @@ export function HoldingFundRow({
                 placeholder="已确认份额后可填"
               />
             </label>
-            <label className="space-y-2 text-xs text-theme-secondary">
-              <span>卖出日期</span>
-              <input
-                type="date"
-                value={sellForm.tradeDate}
-                onChange={(event) => updateSellForm({ tradeDate: event.target.value })}
-                className="min-h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2.5 text-sm text-theme-primary outline-none transition-colors focus:border-warning/60"
-              />
-            </label>
+            <HoldingDateField
+              label="卖出日期"
+              value={sellForm.tradeDate}
+              warning
+              onChange={(tradeDate) => updateSellForm({ tradeDate })}
+            />
             <label className="space-y-2 text-xs text-theme-secondary">
               <span>备注</span>
               <input
@@ -927,7 +928,7 @@ export function HoldingFundRow({
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <button
               type="button"
-              onClick={() => void handleSaveSell()}
+              onClick={(event) => { if (event.currentTarget.form?.reportValidity()) void handleSaveSell() }}
               disabled={isSellSaving}
               className="inline-flex items-center gap-2 rounded-xl bg-[var(--input-bg)] border border-[var(--input-border)] px-4 py-2.5 text-sm font-semibold text-theme-primary shadow-none transition-transform hover:-translate-y-0.5 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
             >
@@ -948,6 +949,6 @@ export function HoldingFundRow({
           </div>
         </div>
       )}
-    </div>
+    </form>
   )
 }

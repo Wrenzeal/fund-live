@@ -1,5 +1,6 @@
 'use client'
 
+import { disclosedRatio, estimateRatio } from '@/lib/fund-coverage'
 import { useMemo } from 'react'
 import { formatPercent, formatCurrency, formatRatio, cn } from '@/lib/utils'
 import { TrendingUp, TrendingDown, Minus } from 'lucide-react'
@@ -12,6 +13,7 @@ interface HoldingsTableProps {
     items?: FundHoldingsDisplayItem[]
     lookthroughAvailable?: boolean
     isLoading?: boolean
+    error?: boolean
     isCallAuction?: boolean
     className?: string
 }
@@ -35,6 +37,7 @@ export function HoldingsTable({
     items: displayItems = [],
     lookthroughAvailable = false,
     isLoading = false,
+    error = false,
     isCallAuction = false,
     className,
 }: HoldingsTableProps) {
@@ -78,18 +81,15 @@ export function HoldingsTable({
                 </h3>
                 <HoldingsSystemState
                     code={isLoading ? 'HOLDINGS_LINKING' : 'DATA_LINK_OFFLINE'}
-                    text={isLoading ? '正在整理持仓数据' : '暂无持仓数据'}
+                    text={isLoading ? '正在整理持仓数据' : error ? '持仓暂时无法读取' : '暂无持仓数据'}
                     scanning={isLoading}
                 />
             </div>
         )
     }
 
-    const totalHoldingRatio = rows.reduce((sum, holding) => {
-        const ratio = parseOptionalNumber(holding.holding_ratio)
-        return Number.isFinite(ratio) ? sum + ratio : sum
-    }, 0)
-    const hasTotalHoldingRatio = rows.some((holding) => Number.isFinite(parseOptionalNumber(holding.holding_ratio)))
+    const ratio = estimateRatio(estimate)
+    const total = isCallAuction ? disclosedRatio(displayItems) : ratio === null ? null : formatRatio(String(ratio))
 
     return (
         <div className={cn('glass rounded-xl p-4 sm:p-6', className)}>
@@ -103,17 +103,39 @@ export function HoldingsTable({
                             ? `默认展示下一层目标，共识别 ${rows.length} 个目标`
                             : isCallAuction
                                 ? `集合竞价中，已展示 ${rows.length} 只固定持仓信息`
-                                : `当前参与估值展示 ${rows.length} / 10 只`}
+                                : `已披露 ${rows.length} 只，估值贡献以实际行情覆盖为准`}
                     </p>
                 </div>
                 <span className="text-xs text-theme-muted sm:text-right">
                     {displayLevel === 'target_layer'
                         ? (lookthroughAvailable ? '可继续穿透估值' : '当前无穿透估值')
-                        : `合计占比: ${isCallAuction ? hasTotalHoldingRatio ? formatRatio(totalHoldingRatio.toString()) : '--' : formatRatio(estimate?.total_hold_ratio)}`}
+                        : `合计占比 ${total ?? '--'}`}
                 </span>
             </div>
 
-            <div className="overflow-x-auto [-webkit-overflow-scrolling:touch]">
+            <ul className="divide-y divide-[var(--card-border)] md:hidden">
+              {rows.map((row, index) => {
+                const target = displayLevel === 'target_layer'
+                const change = parseOptionalNumber(row.stock_change)
+                const contribution = parseOptionalNumber(row.contribution)
+                return (
+                  <li key={row.code || index} className="py-3 text-sm tabular-nums">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <div className="min-w-0 break-words font-medium text-theme-primary">{row.name} <span className="font-mono text-xs text-theme-muted">{row.code}</span></div>
+                      <span className="shrink-0 text-theme-secondary">{target ? '权重' : '占比'} {formatRatio(target ? row.weight_percent : row.holding_ratio)}</span>
+                    </div>
+                    {target ? <p className="mt-1 text-xs text-theme-muted">下一层目标 · {row.target_type === 'etf_fund' ? 'ETF' : row.target_type === 'index' ? '指数' : '基金'}</p> : !isCallAuction && (
+                      <div className="mt-2 flex flex-wrap justify-between gap-2 text-xs text-theme-muted">
+                        <span>现价 {formatCurrency(row.current_price).replace('¥', '')}</span>
+                        <span>涨跌 <span className={change > 0 ? 'text-up' : change < 0 ? 'text-down' : ''}>{formatPercent(row.stock_change).text}</span></span>
+                        <span>贡献 <span className={contribution > 0 ? 'text-up' : contribution < 0 ? 'text-down' : ''}>{Number.isFinite(contribution) ? (contribution >= 0 ? '+' : '') + contribution.toFixed(4) + '%' : '--'}</span></span>
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+            <div className="hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[42rem]">
                     <thead>
                         {displayLevel === 'target_layer' ? (
@@ -148,7 +170,6 @@ export function HoldingsTable({
                     </tbody>
                 </table>
             </div>
-            <div className="mt-2 text-[11px] text-theme-muted sm:hidden">横向滑动查看更多列</div>
 
             <div className="mt-4">
               <Disclosure summary="查看持仓口径">
@@ -165,7 +186,6 @@ export function HoldingsTable({
     )
 }
 
-// 单独的行组件，使用 memo 优化
 function HoldingRow({
     holding,
     index,

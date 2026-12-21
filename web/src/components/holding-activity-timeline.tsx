@@ -2,7 +2,6 @@
 
 import {
   Ban,
-  CalendarDays,
   CheckCircle2,
   History,
   Pencil,
@@ -14,7 +13,8 @@ import {
 } from 'lucide-react'
 import Link from 'next/link'
 import { HoldingTransactionDeleteButton } from '@/components/holding-transaction-delete-button'
-import { useState } from 'react'
+import { DatePicker } from '@/components/ui/date-picker'
+import { useId, useState } from 'react'
 import type {
   HoldingTransactionEntry,
   HoldingTransactionRollbackApplyResult,
@@ -230,6 +230,7 @@ export function HoldingActivityTimeline({
   onLoadMore,
   onClearFilters,
 }: HoldingActivityTimelineProps) {
+  const filterID = useId()
   const [pendingVoidID, setPendingVoidID] = useState<string | null>(null)
   const [pendingPreviewID, setPendingPreviewID] = useState<string | null>(null)
   const [pendingApplyID, setPendingApplyID] = useState<string | null>(null)
@@ -492,34 +493,26 @@ export function HoldingActivityTimeline({
               />
             </span>
           </label>
-          <label className="grid gap-1 text-xs text-theme-muted">
-            开始日期
-            <span className="relative">
-              <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-theme-muted" />
-              <input
-                type="date"
-                value={startDateFilter}
-                onChange={(event) =>
-                  onStartDateFilterChange?.(event.target.value)
-                }
-                className={cn(filterControlClass, 'w-full pl-8')}
-              />
-            </span>
-          </label>
-          <label className="grid gap-1 text-xs text-theme-muted">
-            结束日期
-            <span className="relative">
-              <CalendarDays className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-theme-muted" />
-              <input
-                type="date"
-                value={endDateFilter}
-                onChange={(event) =>
-                  onEndDateFilterChange?.(event.target.value)
-                }
-                className={cn(filterControlClass, 'w-full pl-8')}
-              />
-            </span>
-          </label>
+          <div className="grid min-w-0 gap-1 text-xs text-theme-muted">
+            <label htmlFor={filterID + '-start'}>开始日期</label>
+            <DatePicker
+              id={filterID + '-start'}
+              calendarName="开始日期"
+              value={startDateFilter}
+              onChange={(value) => onStartDateFilterChange?.(value)}
+              className={filterControlClass}
+            />
+          </div>
+          <div className="grid min-w-0 gap-1 text-xs text-theme-muted">
+            <label htmlFor={filterID + '-end'}>结束日期</label>
+            <DatePicker
+              id={filterID + '-end'}
+              calendarName="结束日期"
+              value={endDateFilter}
+              onChange={(value) => onEndDateFilterChange?.(value)}
+              className={filterControlClass}
+            />
+          </div>
         </div>
       </div>
 

@@ -501,7 +501,7 @@ export function useHoldingEstimateMetrics(aggregates: HoldingAggregateEntry[]) {
 }
 
 export function useUserWatchlistGroups(userID: string | null) {
-  const { data: watchlistGroups = [], isLoading: isWatchlistLoading, mutate: mutateWatchlistGroups } = useSWR<WatchlistGroup[]>(
+  const { data: watchlistGroups = [], isLoading: isWatchlistLoading, error: groupsError, mutate: mutateWatchlistGroups } = useSWR<WatchlistGroup[]>(
     userID ? `${API_BASE_URL}/api/v1/user/watchlist/groups` : null,
     fetcher,
     {
@@ -513,145 +513,39 @@ export function useUserWatchlistGroups(userID: string | null) {
   return {
     watchlistGroups,
     isWatchlistLoading,
+    groupsError,
     mutateWatchlistGroups,
     totalWatchlistFunds: watchlistGroups.reduce((sum, group) => sum + group.funds.length, 0),
   }
 }
 
-export function useUserPortfolio(userID: string | null, transactionFilters: HoldingTransactionFilters = {}) {
-  const {
-    fundID: transactionFundID,
-    type: transactionType,
-    status: transactionStatus,
-    sourcePlatform: transactionSourcePlatform,
-    keyword: transactionKeyword,
-    startDate: transactionStartDate,
-    endDate: transactionEndDate,
-    offset: transactionOffset,
-    limit: transactionLimit,
-  } = transactionFilters
-  const holdingTransactionsPath = userID
-    ? buildHoldingTransactionsPath({
-        fundID: transactionFundID,
-        type: transactionType,
-        status: transactionStatus,
-        sourcePlatform: transactionSourcePlatform,
-        keyword: transactionKeyword,
-        startDate: transactionStartDate,
-        endDate: transactionEndDate,
-        offset: transactionOffset,
-        limit: transactionLimit,
-      })
-    : null
-
-  const { watchlistGroups, isWatchlistLoading, mutateWatchlistGroups } = useUserWatchlistGroups(userID)
-
-  const { data: holdingsPayload, isLoading: isHoldingsLoading, error: holdingsError, mutate: mutateHoldings } = useSWR<HoldingsResponse>(
-    userID ? `${API_BASE_URL}/api/v1/user/holdings` : null,
-    fetcher,
-    {
-      revalidateOnFocus: false,
-      dedupingInterval: 3000,
-      refreshInterval: payload => payload?.items?.some(item => !item.real_metrics_ready || item.real_metrics_stale) ? 5000 : 60000,
-    },
-  )
-
-  const { data: holdingTransactions = [], mutate: mutateHoldingTransactions } = useSWR<HoldingTransactionEntry[]>(
-    holdingTransactionsPath,
-    fetcher,
-    {
-      revalidateOnFocus: false,
-      dedupingInterval: 5000,
-    },
-  )
-
-  const holdings = holdingsPayload?.items ?? []
-  const holdingAggregates = holdingsPayload?.aggregates ?? []
-  const holdingSummary = holdingsPayload?.summary ?? {
-    total_principal: '0',
-    ready_principal: '0',
-    metrics_scope: 'none' as const,
-    real_metrics_ready: false,
-    real_metrics_ready_count: 0,
-    total_holdings: 0,
-    incomplete_holdings_count: 0,
-    message: '',
-  }
-
+// Watchlist operations never access a user's financial ledger, even for sample data.
+export function useWatchlistWorkspace(userID: string | null) {
+  const state = useUserWatchlistGroups(userID)
+  const { watchlistGroups, mutateWatchlistGroups } = state
   return {
-    watchlistGroups,
-    isWatchlistLoading,
-    holdings,
-    isHoldingsLoading,
-    holdingsError: holdingsError as Error | undefined,
-    refreshHoldings: mutateHoldings,
-    holdingAggregates,
-    holdingTransactions,
-    holdingSummary,
-    totalWatchlistFunds: watchlistGroups.reduce((sum, group) => sum + group.funds.length, 0),
-    seedDemoData: async () => {
-      if (!userID) {
-        return
-      }
-
-      if (watchlistGroups.length === 0) {
-        const coreGroup = await request<{ id: string }>('/api/v1/user/watchlist/groups', {
-          method: 'POST',
-          body: JSON.stringify({
-            name: '核心观察',
-            description: '长期跟踪的大盘与核心风格基金。',
-          }),
-        })
-
-        const themeGroup = await request<{ id: string }>('/api/v1/user/watchlist/groups', {
-          method: 'POST',
-          body: JSON.stringify({
-            name: '主题轮动',
-            description: '更关注波段与赛道轮动机会。',
-          }),
-        })
-
-        if (coreGroup?.id) {
-          await request(`/api/v1/user/watchlist/groups/${coreGroup.id}/funds`, {
-            method: 'POST',
-            body: JSON.stringify({ fund_id: '005827' }),
+    ...state,
+    seedWatchlist: async () => {
+      if (!userID || watchlistGroups.length || state.isWatchlistLoading || state.groupsError) return
+      const samples = [
+        { name: '核心观察', description: '示例分组 · 综合观察', funds: ['005827', '003095'] },
+        { name: '主题轮动', description: '示例分组 · 主题观察', funds: ['320007'] },
+      ]
+      try {
+        for (const { name, description, funds } of samples) {
+          const group = await request<{ id: string }>('/api/v1/user/watchlist/groups', {
+            method: 'POST', body: JSON.stringify({ name, description }),
           })
-          await request(`/api/v1/user/watchlist/groups/${coreGroup.id}/funds`, {
-            method: 'POST',
-            body: JSON.stringify({ fund_id: '003095' }),
-          })
+          if (!group?.id) throw new Error('示例分组创建结果未确认，请刷新后检查。')
+          for (const fund_id of funds) {
+            await request('/api/v1/user/watchlist/groups/' + group.id + '/funds', {
+              method: 'POST', body: JSON.stringify({ fund_id }),
+            })
+          }
         }
-
-        if (themeGroup?.id) {
-          await request(`/api/v1/user/watchlist/groups/${themeGroup.id}/funds`, {
-            method: 'POST',
-            body: JSON.stringify({ fund_id: '320007' }),
-          })
-        }
+      } finally {
+        await mutateWatchlistGroups()
       }
-
-      if (holdings.length === 0) {
-        await request('/api/v1/user/holdings', {
-          method: 'POST',
-          body: JSON.stringify({
-            fund_id: '005827',
-            amount: '50000',
-            trade_at: '2026-03-27T14:20:00+08:00',
-            note: '长期底仓',
-          }),
-        })
-        await request('/api/v1/user/holdings', {
-          method: 'POST',
-          body: JSON.stringify({
-            fund_id: '003095',
-            amount: '28000',
-            trade_at: '2026-03-30T15:18:00+08:00',
-            note: '医药主题仓位',
-          }),
-        })
-      }
-
-      await Promise.all([mutateWatchlistGroups(), mutateHoldings(), mutateHoldingTransactions()])
     },
     createGroup: async (name: string, description: string) => {
       if (!userID) return
@@ -699,6 +593,75 @@ export function useUserPortfolio(userID: string | null, transactionFilters: Hold
       })
       await mutateWatchlistGroups()
     },
+  }
+}
+
+export function useUserPortfolio(userID: string | null, transactionFilters: HoldingTransactionFilters = {}) {
+  const {
+    fundID: transactionFundID,
+    type: transactionType,
+    status: transactionStatus,
+    sourcePlatform: transactionSourcePlatform,
+    keyword: transactionKeyword,
+    startDate: transactionStartDate,
+    endDate: transactionEndDate,
+    offset: transactionOffset,
+    limit: transactionLimit,
+  } = transactionFilters
+  const holdingTransactionsPath = userID
+    ? buildHoldingTransactionsPath({
+        fundID: transactionFundID,
+        type: transactionType,
+        status: transactionStatus,
+        sourcePlatform: transactionSourcePlatform,
+        keyword: transactionKeyword,
+        startDate: transactionStartDate,
+        endDate: transactionEndDate,
+        offset: transactionOffset,
+        limit: transactionLimit,
+      })
+    : null
+
+  const { data: holdingsPayload, isLoading: isHoldingsLoading, error: holdingsError, mutate: mutateHoldings } = useSWR<HoldingsResponse>(
+    userID ? `${API_BASE_URL}/api/v1/user/holdings` : null,
+    fetcher,
+    {
+      revalidateOnFocus: false,
+      dedupingInterval: 3000,
+      refreshInterval: payload => payload?.items?.some(item => !item.real_metrics_ready || item.real_metrics_stale) ? 5000 : 60000,
+    },
+  )
+
+  const { data: holdingTransactions = [], mutate: mutateHoldingTransactions } = useSWR<HoldingTransactionEntry[]>(
+    holdingTransactionsPath,
+    fetcher,
+    {
+      revalidateOnFocus: false,
+      dedupingInterval: 5000,
+    },
+  )
+
+  const holdings = holdingsPayload?.items ?? []
+  const holdingAggregates = holdingsPayload?.aggregates ?? []
+  const holdingSummary = holdingsPayload?.summary ?? {
+    total_principal: '0',
+    ready_principal: '0',
+    metrics_scope: 'none' as const,
+    real_metrics_ready: false,
+    real_metrics_ready_count: 0,
+    total_holdings: 0,
+    incomplete_holdings_count: 0,
+    message: '',
+  }
+
+  return {
+    holdings,
+    isHoldingsLoading,
+    holdingsError: holdingsError as Error | undefined,
+    refreshHoldings: mutateHoldings,
+    holdingAggregates,
+    holdingTransactions,
+    holdingSummary,
     addHolding: async (fundID: string, amount: string, tradeAt: string, note: string) => {
       if (!userID) return
       const normalizedFundID = fundID.trim()

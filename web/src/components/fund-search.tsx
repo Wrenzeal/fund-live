@@ -12,6 +12,7 @@ interface FundSearchProps {
     onSelect: (fundId: string) => void
     currentFundId?: string
     className?: string
+    variant?: 'icon' | 'toolbar' | 'primary'
 }
 
 type SearchableFund = {
@@ -30,7 +31,7 @@ const SAMPLE_FUNDS = [
     { id: '320007', name: '诺安成长' },
 ]
 
-export function FundSearch({ onSelect, currentFundId, className }: FundSearchProps) {
+export function FundSearch({ onSelect, currentFundId, className, variant = 'icon' }: FundSearchProps) {
     const [inputValue, setInputValue] = useState('')
     const [isMounted, setIsMounted] = useState(false)
     const [overlayVisible, setOverlayVisible] = useState(false)
@@ -55,8 +56,23 @@ export function FundSearch({ onSelect, currentFundId, className }: FundSearchPro
         })
     }, [])
 
+    const trigger = useRef<HTMLButtonElement>(null)
+    useEffect(() => {
+        if (variant !== 'toolbar') return
+        const shortcut = (event: KeyboardEvent) => {
+            if (event.key !== '/' || event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return
+            if (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest('input,textarea,select,[role="textbox"]'))) return
+            if (document.querySelector('dialog[open], [role="dialog"], [popover]:popover-open')) return
+            event.preventDefault()
+            openSearch()
+        }
+        document.addEventListener('keydown', shortcut)
+        return () => document.removeEventListener('keydown', shortcut)
+    }, [openSearch, variant])
+
     const closeSearch = useCallback(() => {
         setOverlayVisible(false)
+        trigger.current?.focus({ preventScroll: true })
 
         if (closeTimerRef.current !== null) {
             window.clearTimeout(closeTimerRef.current)
@@ -136,16 +152,25 @@ export function FundSearch({ onSelect, currentFundId, className }: FundSearchPro
         <div className={cn('relative inline-flex', className)}>
             <button
                 type="button"
+                ref={trigger}
                 onClick={openSearch}
+                aria-keyshortcuts={variant === 'toolbar' ? '/' : undefined}
                 className={cn(
                     'fund-search-trigger group inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border',
                     'transition-colors duration-160',
+                    variant === 'toolbar' && 'lg:w-52 lg:justify-start lg:gap-2 lg:px-3',
+                    variant === 'primary' && 'search-primary h-12 w-full justify-between px-4 font-semibold',
                     overlayVisible && 'ring-2 ring-[var(--input-focus)]/35'
                 )}
                 aria-label="搜索基金代码或名称"
                 title="搜索基金"
             >
-                <Search className="h-5 w-5" />
+                <Search aria-hidden="true" className="h-5 w-5" />
+                {variant === 'toolbar' && <>
+                    <span className="hidden text-sm lg:inline">搜索基金</span>
+                    <kbd aria-hidden="true" className="ml-auto hidden rounded border border-[var(--card-border)] px-1.5 text-xs lg:inline">/</kbd>
+                </>}
+                {variant === 'primary' && <span>搜索基金代码或名称</span>}
             </button>
 
             {isMounted && typeof document !== 'undefined' && createPortal(

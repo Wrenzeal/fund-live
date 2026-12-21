@@ -1,114 +1,99 @@
 'use client'
 
-import Link from 'next/link'
-import { ArrowUpRight, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { useMarketTradingState } from '@/hooks/use-market-status'
-import { useFund, useFundDashboard } from '@/hooks/use-fund-data'
+import { ArrowUpRight, LoaderCircle, Trash2 } from 'lucide-react'
 import { FundMiniTrend } from '@/components/fund-mini-trend'
+import { ActionButton } from '@/components/ui/action-button'
+import { Surface } from '@/components/ui/surface'
+import { useFund, useFundDashboard } from '@/hooks/use-fund-data'
+import { useMarketTradingState } from '@/hooks/use-market-status'
+import { formatObservationDate } from '@/lib/fund-observation'
 import { cn, formatPercent } from '@/lib/utils'
 
 interface WatchlistFundCardProps {
   fundId: string
+  savedName?: string
   onRemove: () => Promise<void> | void
 }
 
-export function WatchlistFundCard({ fundId, onRemove }: WatchlistFundCardProps) {
+export function WatchlistFundCard({ fundId, savedName, onRemove }: WatchlistFundCardProps) {
   const [isRemoving, setIsRemoving] = useState(false)
-  const { session } = useMarketTradingState()
+  const [removeError, setRemoveError] = useState('')
+  const { session, isLoading: loadingSession } = useMarketTradingState()
   const isCallAuction = session === 'call_auction'
   const {
-    estimate,
-    fund,
-    timeSeries,
-    displayDate,
-    isHistorical,
-    isLoading,
-    isValidating,
-  } = useFundDashboard(isCallAuction ? null : fundId)
-
+    estimate, fund, timeSeries, displayDate, isHistorical, isLoading, isValidating, isError, isWarming,
+  } = useFundDashboard(isCallAuction || loadingSession ? null : fundId)
   const { fund: auctionFund } = useFund(isCallAuction ? fundId : null)
-  const fundName = (isCallAuction ? auctionFund?.name : fund?.name || estimate?.fund_name) || fundId
-  const percent = isCallAuction ? { text: '-', isPositive: false } : formatPercent(estimate?.change_percent)
+  const name = (isCallAuction ? auctionFund?.name : fund?.name || estimate?.fund_name) || savedName || `基金 ${fundId}`
+  const snapshot = isCallAuction || loadingSession ? undefined : estimate
+  const percent = formatPercent(snapshot?.change_percent)
+  const pending = loadingSession || isLoading || isWarming
+  const change = Number.parseFloat(snapshot?.change_percent ?? '')
+  const label = isCallAuction ? '等待开盘' : isError ? (snapshot ? '更新失败 · 上次估算' : '估算不可用')
+    : pending && !snapshot ? '估算同步中' : percent.text === '--' ? '暂无估算' : '估算涨跌幅'
 
-  const handleRemove = async () => {
-    if (isRemoving) {
-      return
-    }
-
+  async function handleRemove() {
+    if (isRemoving) return
     setIsRemoving(true)
-
+    setRemoveError('')
     try {
-      await new Promise((resolve) => window.setTimeout(resolve, 180))
-      await Promise.resolve(onRemove())
+      await onRemove()
     } catch (error) {
-      console.error('Failed to remove watchlist fund', error)
+      setRemoveError(error instanceof Error ? error.message : '移除失败，请重试。')
+    } finally {
       setIsRemoving(false)
     }
   }
 
   return (
-    <div className="rounded-xl border border-[var(--card-border)] p-5 glass">
-      <div className="mb-4 flex items-start justify-between gap-4">
+    <Surface as="article" padding="none" className="flex min-w-0 flex-col gap-3 px-4 pt-4 pb-2 sm:px-5 sm:pt-5">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="truncate text-base font-semibold text-theme-primary">{fundName}</div>
-          <div className="mt-1 text-xs text-theme-muted">{fundId}</div>
-          <Link href={`/observations/${fundId}`} className="mt-2 inline-block text-xs text-theme-secondary hover:text-theme-primary">
-            公告与资料
-          </Link>
+          <h3 className="text-base font-semibold leading-snug text-theme-primary [overflow-wrap:anywhere]">{name}</h3>
+          <p className="mt-1 font-mono text-xs text-theme-secondary">{fundId}</p>
         </div>
-
-        <button
-          type="button"
-          onClick={() => void handleRemove()}
-          disabled={isRemoving}
-          className={cn(
-            'group relative overflow-hidden rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] p-2 text-theme-muted transition-all duration-200',
-            'hover:-translate-y-0.5 hover:border-danger/45 hover:bg-danger/12 hover:text-down active:scale-[0.95]',
-            'disabled:cursor-not-allowed disabled:opacity-80',
-            isRemoving && 'danger-button-pop border-danger/45 bg-danger/14 text-down'
-          )}
-          aria-label={`从自选中移除 ${fundName}`}
-        >
-          <span className="action-button-shine" />
-          <Trash2
-            className={cn(
-              'relative z-10 h-4 w-4 transition-transform duration-300 group-hover:-rotate-12 group-hover:scale-110',
-              isRemoving && 'danger-button-icon'
-            )}
-          />
-        </button>
-      </div>
-
-      <FundMiniTrend
-        timeSeries={isCallAuction ? [] : timeSeries}
-        isPositive={percent.isPositive}
-        isCallAuction={isCallAuction}
-        isHistorical={isHistorical}
-        displayDate={displayDate}
-        isLoading={!isCallAuction && (isLoading || isValidating)}
-      />
-
-      <div className="mt-4 flex items-end justify-between gap-4">
-        <div>
-          <div className="text-xs text-theme-muted">实时预估涨跌幅</div>
-          <div className={cn('mt-1 text-2xl font-semibold', percent.isPositive ? 'text-up' : 'text-down')}>
-            {isCallAuction ? '-' : isLoading ? '--' : percent.text}
-          </div>
+        <div className="shrink-0 text-right">
+          <p className={cn('text-xs', isError && !isCallAuction ? 'text-warning' : 'text-theme-secondary')}>{label}</p>
+          <p className={cn('mt-0.5 text-2xl font-semibold tracking-tight tabular-nums', change > 0 ? 'text-up' : change < 0 ? 'text-down' : 'text-theme-primary')}>
+            {percent.text}
+          </p>
         </div>
-
-        <Link
-          href={`/?fund=${fundId}`}
-          className={cn(
-            'group relative inline-flex items-center gap-1.5 overflow-hidden rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-xs text-theme-secondary transition-all duration-200',
-            'hover:-translate-y-0.5 hover:border-accent/40 hover:bg-accent/10 hover:text-theme-primary hover:shadow-none active:scale-[0.97]'
-          )}
-        >
-          <span className="action-button-shine" />
-          <span className="relative z-10">查看详情</span>
-          <ArrowUpRight className="relative z-10 h-3.5 w-3.5 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-        </Link>
       </div>
-    </div>
+      {!isCallAuction && (loadingSession || !timeSeries.length) ? (
+        <p className="mt-auto flex min-h-14 items-center justify-center rounded-lg bg-[var(--input-bg)] text-xs text-theme-secondary">
+          {isError ? '分时数据读取失败' : pending || isValidating ? '分时数据正在同步' : '暂无分时数据'}
+        </p>
+      ) : (
+        <FundMiniTrend
+          timeSeries={isCallAuction ? [] : timeSeries}
+          isPositive={percent.isPositive}
+          isCallAuction={isCallAuction}
+          isHistorical={isHistorical}
+          displayDate={displayDate}
+          isLoading={pending || isValidating}
+          className="mt-auto"
+        />
+      )}
+      {!isCallAuction && (
+        <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-xs leading-5 text-theme-secondary [overflow-wrap:anywhere]">
+          <span>来源：{snapshot?.data_source || (pending ? '同步中' : '未提供')}</span>
+          {snapshot?.calculated_at && <time dateTime={snapshot.calculated_at} className="tabular-nums">估算于 {formatObservationDate(snapshot.calculated_at, true)}</time>}
+        </div>
+      )}
+      {removeError && <p role="alert" className="text-sm text-danger [overflow-wrap:anywhere]">{removeError}</p>}
+      <div className="flex flex-wrap items-center gap-1 border-t border-[var(--card-border)] pt-1">
+        <ActionButton href={`/?fund=${fundId}`} size="sm" variant="ghost" className="px-2 text-accent hover:text-accent">
+          查看详情<ArrowUpRight aria-hidden="true" className="h-4 w-4" />
+        </ActionButton>
+        <ActionButton href={`/observations/${fundId}`} size="sm" variant="ghost" className="px-2">公告与资料</ActionButton>
+        <ActionButton
+          type="button" variant="ghost" size="sm" className="ml-auto w-11 px-0 hover:bg-danger-soft hover:text-danger"
+          onClick={() => void handleRemove()} disabled={isRemoving} aria-label={`从自选中移除 ${name}`} title="从此分组移除"
+        >
+          {isRemoving ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+        </ActionButton>
+      </div>
+    </Surface>
   )
 }

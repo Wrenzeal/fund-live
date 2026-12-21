@@ -2,13 +2,13 @@
 
 ## Source of truth
 - Status: Active
-- Last refreshed: 2026-11-03
+- Workspace redesign started: 2026-12-14
 - Primary product surfaces: Fund home `/`, fund observations `/observations` and `/observations/[fundId]`, holdings `/holdings`, watchlist `/watchlist`, market research `/research`, issues, and product announcements.
-- Current scope: `.omx/plans/fundlive-2-implementation.md`, the user-approved paper-white/pine system and fund holding structure. Old fund analysis detail/rankings URLs redirect to observations; scoring and Lean remain compatibility/research internals, not production decision UI.
+- Current scope: FundLive 2.0 with task-oriented, responsive workspaces. See [product review and acceptance criteria](docs/workspace-redesign.md). Old fund analysis detail/rankings URLs redirect to observations; scoring and Lean remain compatibility/research internals, not production decision UI.
 - Evidence reviewed:
-  - `web/src/app/analysis/[fundId]/page-client.tsx`
-  - `web/src/components/fund-analysis-card.tsx`
-  - `web/src/app/analysis/rankings/page.tsx`
+  - `web/src/app/page.tsx`, `web/src/components/valuation-basis.tsx`
+  - `web/src/app/watchlist/page.tsx`, `web/src/app/holdings/page.tsx`
+  - `web/src/app/observations/page-client.tsx`, `web/src/app/research/page.tsx`
   - `web/src/components/fund-sector-card.tsx`
   - `web/src/hooks/use-fund-data.ts`
   - `internal/handler/fund_handler.go`
@@ -17,9 +17,9 @@
   - `README.md`, `CHANGELOG.md`, `todo_list.md`, `.omx/context/current-state.md`, `.omx/context/features.md`, `.omx/context/conventions.md`
 
 ## Brand
-- Personality: Clear, data-heavy, trustworthy, modern financial cockpit; energetic but not speculative.
+- Personality: A confident, editorial market terminal: precise and data-dense, with a distinctive night-surface / signal-lime identity. It should feel energetic and crafted without imitating a broker order screen or implying certainty.
 - Trust signals: Evidence-first summaries, visible data freshness, source/coverage limitations, conservative wording for quantitative observations.
-- Avoid: Repeated “AI demo” gradients, duplicated explanation blocks, investment-command wording, dense long-text walls, layout grids that overflow on medium screens.
+- Avoid: Generic SaaS card grids, neon on every surface, decorative motion that delays data, duplicated explanation blocks, investment-command wording, dense long-text walls, and layout grids that overflow on medium screens.
 
 ## Product goals
 - Goals:
@@ -54,17 +54,19 @@
   - Slow or partial data states where confidence and limitations matter.
 
 ## Information architecture
-- Primary navigation: Home, Watchlist, Holdings, Observations, Research; Issues and product Announcements are secondary destinations. Keep one restrained text-navigation group with a short bottom indicator for the active route.
+- Primary navigation: Home, Watchlist, Holdings, Observations, Research; Issues and product Announcements are secondary destinations. Use one responsive, icon-and-label navigation with a clear active state (compact five-item touch navigation on smaller screens; inline navigation at wide desktop widths).
 - Core routes/screens:
-  - `/`: fund search, valuation, intraday and official NAV charts, disclosed holdings and exposure, compact link to fund announcements.
-  - `/observations`: shared fund search and recently viewed fund entry points; no ranking or separate watchlist management.
+  - `/`: fund search, valuation, intraday and official NAV charts, disclosed holdings and exposure, compact link to fund announcements; missing, loading, unavailable and real-zero metrics are distinct states.
+  - `/watchlist`: groups and current estimates come before management. The sample action writes only watchlist data after confirmation, never portfolio entries.
+  - `/observations`: shared fund search → recently viewed funds → explicitly partial public reference directory; no ranking or separate watchlist management.
   - `/observations/[fundId]`: disclosure context, source availability, dated deduplicated announcement list and links to existing fund detail/research.
   - `/analysis/[fundId]`, `/analysis/rankings`: compatibility redirects to the corresponding observation route.
-  - `/research`: market price charts, technical indicators and formula experiments; these are not repeated in observations.
-  - `/holdings`: portfolio records, reconciliation, health, reminders.
+  - `/research`: market overview, instrument research, comparisons, formula/event studies, sector flows and news, with sticky in-page anchors; market price charts and experiments are not repeated in observations.
+  - `/holdings`: portfolio records, reconciliation, health and reminders, grouped into a task-led workspace; “记一笔” remains the primary action.
 - Content hierarchy:
+  - Valuation: show the selected fund, estimate, source and Beijing time alongside the intraday chart. During call auction put official history first instead of drawing an empty intraday chart. Rank signed contributions by magnitude, not by direction. Never infer the full portfolio size from the number of returned rows.
   - Observation detail order: fund identity and raw disclosure metadata → source status → notice filters and dated source list → concise method boundary.
-  - Observation entry order: concise module purpose and shared search → recently viewed funds → existing valuation/research links.
+  - Observation entry order: concise module purpose and shared search → recently viewed funds → partial directory → existing valuation/research links.
   - Fund holding structure: fund type remains beside fund identity. Industry rows show raw returned weights on a fixed 0–100% scale; related themes and manual annotations are separate keyboard-accessible views. Keep each snapshot date/source and qualitative mapping coverage beside its data; never infer remainder from Top 3.
   - Holdings overview order: current market value → holding P/L and dated current-position change → remaining cost. P/L compares only positions priced under the chosen scope and is not lifetime account profit.
   - Holdings page: summary and grouped fund rows share the default view. Current market value leads, followed by holding P/L and dated daily movement; remaining cost is secondary. One primary “记一笔” opens the buy form. Ledger, review/reminders and import/reconciliation stay secondary. Expand fund details for correction, sale, dividends and share adjustment.
@@ -73,6 +75,8 @@
 - Principle 1: Facts, source dates and explicit data gaps first; no inferred investment conclusion.
 - Principle 2: Compress repeated explanations into one explicit method/limitations zone.
 - Principle 3: Use progressive disclosure instead of equal-weight nested cards. Product data is visible immediately; do not hide money or classification behind scroll-entry choreography.
+- Principle 4: A true numeric zero is not a substitute for missing, loading, stale, or unavailable data. Preserve these distinctions in labels, calculations, and visual states.
+- Principle 5: Give every page a recognizable opening frame and a clear next action, then let content density follow the task instead of forcing every section into identical cards.
 - Holdings pages should make each block's job explicit in the navigation label and keep primary actions inside the block that owns them.
 - Observations do not render scores, gauges, recommendation distributions, shadow score comparisons, sentiment labels or investment ranking pools.
 - Date-only publication fields and disclosure periods must be explicit; a fetch timestamp cannot substitute for a source's publication date.
@@ -86,12 +90,12 @@
 - Authentication UX should explain password requirements before submission; backend remains the source of truth and must return generic login failures plus explicit rate-limit feedback.
 
 ## Visual language
-- Color: Paper-white/pine. classic: canvas #F3F5F2, panel #FFFFFF, ink #202B26, accent #285D49, secondary #58665E. dark: canvas #131A17, panel #1B2420, accent #9CC4AF. cyber keeps the existing preference ID as a higher-contrast pine-dark variant. Red-up/green-down remain independent from brand color; warnings use an amber semantic token. Primary actions pair accent with --on-accent.
+- Color: The refreshed primary direction is a deep night terminal with restrained organic signal green and warm amber: dark canvas #0B100E, panel #121A16, lime signal #C8EF72. The `classic` preference remains a warm paper/sage alternative (canvas #EEF2E9, panel #FBFCF7, accent #4B6D31); `cyber` remains a higher-contrast dark variant. Red-up/green-down remain independent from brand color; warnings use an amber semantic token. Primary actions pair accent with --on-accent. Use gradients, glow, and ambient color only as low-area hierarchy cues (for example the page opening frame), never as a substitute for contrast or meaning.
 - Typography: Existing Geist / Noto Sans SC sans stack, restrained semibold titles, 14–16px operational copy, 12px provenance, 36–48px primary financial values and tabular numbers. Supporting text has explicit contrast tokens; large type does not make all labels bold.
-- Spacing/layout rhythm: Max width around `max-w-7xl`; use 5–6 unit vertical section rhythm; avoid too many four-column grids on content-heavy panels.
-- Shape/radius/elevation: 8px shared buttons, 12px default Surface panels, restrained 16px larger surfaces. Opaque surfaces and one subtle border establish hierarchy; elevation is reserved for popovers. Legacy glass call sites now render flat panels, without blur, gradients or glow.
+- Spacing/layout rhythm: Product pages can expand to a 1600px working canvas at wide viewports, while copy and financial reading columns stay bounded. Use 5–6 unit vertical section rhythm and avoid too many four-column grids on content-heavy panels.
+- Shape/radius/elevation: Use rounded, clearly bounded workspaces (roughly 12–22px) for page-level groupings, with tighter 8–12px controls and nested surfaces. Opaque surfaces and borders establish data hierarchy; reserve stronger elevation/blur for navigation overlays and focused hero treatments. Keep the header compact. Reserve the diagonal pattern for the main estimate and never decorate chart data.
 - Motion: Keep functional transitions for menus, loading, submission and states. ScrollReveal remains a compatibility layout wrapper and does not animate product-data entry; research chart lazy activation is separate. Respect reduced motion, and verify theme contrast after finite color transitions settle.
-- Imagery/iconography: Lucide icons for section identity; icons should clarify semantics, not decorate every line. Keep the activity icon and brand name, using an outlined/tinted mark without the former glow or gradient wordmark. Browser titles use stable, route-specific metadata; do not animate or rewrite document.title after hydration. Social previews use the generated 1200×630 FundLive image and shared OG/Twitter metadata.
+- Imagery/iconography: Lucide icons identify primary destinations and major workspace tasks; icons clarify semantics rather than decorate every line. Use the custom line-and-arrow mark and Chinese name from `BrandMark`. Browser titles use stable, route-specific metadata; do not animate or rewrite document.title after hydration. Social previews use the generated 1200×630 FundLive image and shared OG/Twitter metadata.
 
 ## Components
 - Existing components to reuse:
@@ -101,14 +105,17 @@
   - `HoldingsTable`
   - `TargetETFHoldingsCard`
 - New/changed components:
+  - Shared `PageHeading` in `web/src/components/ui/page-heading.tsx` gives product workspaces one responsive title, purpose, and action frame.
+  - `AppTopBar` is the responsive icon-and-label primary navigation; active destinations are exposed with `aria-current`.
+  - `HoldingsWorkspaceNav` presents summary, ledger, review, and import/reconciliation as task-led destinations, with “记一笔” for existing positions. Empty portfolios instead offer opening positions, purchases and import. Tab and record kind are URL state, not sensitive form data.
   - Shared brand helper: `BrandMark` in `web/src/components/brand-mark.tsx`; reuse it for top-left brand blocks instead of duplicating logo icon, wordmark, and subtitle JSX.
   - Shared motion helpers: `ScrollReveal`, `ScrollRevealStack`, `useLazyReveal` in `web/src/components/scroll-reveal.tsx`.
   - Shared analysis helpers: `AnalysisReveal`, `AnalysisSectionHeading`, `useLazyReveal` in `web/src/components/analysis-layout.tsx` now delegate reveal behavior to `scroll-reveal.tsx`.
   - `FundSectorCard` now consumes `classification_override`, displays manual correction chips/tags, and exposes an administrator-only inline editor for category, sector, theme, tags, and note.
   - Observations use the dedicated observation response; do not rebuild them from production score/evidence snapshots.
 - Variants and states:
-  - Loading: preserve skeleton/empty states and non-blocking placeholders.
-  - Empty: show concise empty panels; avoid repeating method copy.
+  - Loading: preserve skeleton/empty states and non-blocking placeholders; never render absent values as numeric zero while loading.
+  - Empty: show concise empty panels; avoid repeating method copy. A confirmed zero, successful empty result, partial source, unavailable source, and request error are different states.
   - Warning/limitations: amber tone and explicit text.
 - Token/component ownership: Keep route-local helper components until reuse across pages is proven; do not introduce a new component library layer.
 
@@ -132,7 +139,7 @@
 ## Responsive behavior
 - Supported breakpoints/devices: Mobile, tablet, desktop/laptop.
 - Layout adaptations:
-  - Mobile: single-column sections; quick stats become two-column chips where space allows.
+  - Mobile: single-column sections; stock details become labeled rows, and the watchlist sidebar becomes a horizontal group navigator. Research anchors use measured header height.
   - Primary navigation: render inline in the main toolbar at `xl` and above; below `xl`, keep all five destinations visible in an equal-width second row without horizontal scrolling.
   - Desktop: two-column analysis sections with no hard widths that can overflow.
   - Wide screens: reserve multi-column grids for compact cards, not text-heavy evidence blocks.

@@ -1,9 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { Activity, AlertTriangle, ArrowUpRight, BarChart3, BookOpen, ChevronDown, ExternalLink, RefreshCw } from 'lucide-react'
 import { AppTopBar } from '@/components/app-top-bar'
+import { PageHeading } from '@/components/ui/page-heading'
 import { SiteFooter } from '@/components/site-footer'
 import { MarketFormulaWorkspace } from '@/components/market-formula-workspace'
 import { MarketSectorFlows } from '@/components/market-sector-flows'
@@ -19,6 +20,7 @@ import {
   type ResearchRule,
   type ResearchSourceMeta,
 } from '@/hooks/use-market-research'
+import { useObservedHeaderHeight } from '@/hooks/use-observed-header-height'
 import { cn } from '@/lib/utils'
 
 const RULES: { value: ResearchRule; label: string; direction: string }[] = [
@@ -31,8 +33,8 @@ const PHASES: Record<string, string> = {
   morning: '早盘交易', afternoon: '午盘交易', call_auction: '集合竞价', lunch_break: '午间休市',
   pre_market: '盘前', after_hours: '已收盘', weekend: '周末休市', holiday: '节假日休市',
 }
-const inputClass = 'h-10 min-w-0 rounded-md border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm text-theme-primary'
-const sectionClass = 'border-t border-[var(--card-border)] py-6'
+const inputClass = 'h-11 min-w-0 rounded-md border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm text-theme-primary'
+const sectionClass = 'border-b border-[var(--card-border)] py-6'
 
 function number(value?: number | null, precision = 2) {
   return value === undefined || value === null || !Number.isFinite(value) ? '--' : value.toLocaleString('zh-CN', { minimumFractionDigits: precision, maximumFractionDigits: precision })
@@ -69,8 +71,8 @@ function changeClass(value?: number | null) {
   return value === undefined || value === null || value === 0 ? 'text-theme-secondary' : value > 0 ? 'text-up' : 'text-down'
 }
 
-function Header({ title, icon, action }: { title: string; icon?: ReactNode; action?: ReactNode }) {
-  return <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-2 text-base font-semibold text-theme-primary">{icon}{title}</h2>{action}</div>
+function Header({ id, title, icon, action }: { id?: string; title: string; icon?: ReactNode; action?: ReactNode }) {
+  return <div id={id} className="research-target mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="flex items-center gap-2 text-base font-semibold text-theme-primary">{icon}{title}</h2>{action}</div>
 }
 
 function Notice({ children, error = false }: { children: ReactNode; error?: boolean }) {
@@ -94,7 +96,7 @@ function Metric({ label, value, detail, className }: { label: string; value: str
 function QuoteRow({ instrument, quote, selected, onSelect }: { instrument: ResearchInstrument; quote?: ResearchQuote; selected: boolean; onSelect: () => void }) {
   return (
     <tr className={cn('border-t border-[var(--card-border)] transition-colors hover:bg-[var(--input-bg)]/50', selected && 'bg-[var(--input-bg)]/80')}>
-      <td className="py-3 pr-3"><button onClick={onSelect} aria-pressed={selected} className="text-left"><span className={cn('block text-sm font-medium', selected ? 'text-[var(--accent-primary)]' : 'text-theme-primary')}>{instrument.name}</span><span className="mt-0.5 block text-xs text-theme-muted">{instrument.symbol} · {instrument.group}</span><span className="mt-0.5 block text-[10px] text-theme-muted sm:hidden">{quote ? timestamp(quote.timestamp) : '行情暂缺'}{quote?.delayed && <span className="ml-2 text-warning">延迟</span>}</span></button></td>
+      <td className="py-3 pr-3"><button onClick={onSelect} aria-pressed={selected} className="min-h-11 text-left"><span className={cn('block text-sm font-medium', selected ? 'text-[var(--accent-primary)]' : 'text-theme-primary')}>{instrument.name}</span><span className="mt-0.5 block text-xs text-theme-muted">{instrument.symbol} · {instrument.group}</span><span className="mt-0.5 block text-xs text-theme-muted sm:hidden">{quote ? timestamp(quote.timestamp) : '行情暂缺'}{quote?.delayed && <span className="ml-2 text-warning">延迟</span>}</span></button></td>
       <td className="whitespace-nowrap py-3 text-right text-sm tabular-nums text-theme-primary">{price(quote?.price)}</td>
       <td className={cn('whitespace-nowrap py-3 pl-4 text-right text-sm font-semibold tabular-nums', changeClass(quote?.change_pct))}>{percent(quote?.change_pct)}</td>
       <td className="hidden whitespace-nowrap py-3 pl-4 text-right text-xs text-theme-muted sm:table-cell">{quote ? timestamp(quote.timestamp) : '--'}{quote?.delayed && <span className="ml-2 text-warning">延迟</span>}</td>
@@ -123,7 +125,7 @@ function Comparison({ instruments, phase }: { instruments: ResearchInstrument[];
     setSelection(symbols.includes(symbol) ? symbols.filter((item) => item !== symbol) : symbols.length < 3 ? [...symbols, symbol] : symbols)
   }
   return (
-    <section className={sectionClass}>
+    <section id="comparison" className={cn(sectionClass, 'research-target')}>
       <Header title="相对走势" icon={<BarChart3 className="h-4 w-4 text-[var(--accent-primary)]" />} action={<label className="flex items-center gap-2 text-xs text-theme-muted">交易日<select aria-label="对比区间" className={inputClass} value={limit} onChange={(event) => setLimit(Number(event.target.value))}>{[20, 60, 120].map((value) => <option key={value} value={value}>{value} 日</option>)}</select></label>} />
       <fieldset className="mb-4 flex flex-wrap gap-x-5 gap-y-3"><legend className="mb-3 text-xs text-theme-muted">对比标的 · 选择 2–3 个</legend>{instruments.map((instrument) => <label key={instrument.symbol} className={cn('flex items-center gap-2 text-xs text-theme-secondary', !symbols.includes(instrument.symbol) && symbols.length >= 3 && 'opacity-40')}><input type="checkbox" checked={symbols.includes(instrument.symbol)} disabled={!symbols.includes(instrument.symbol) && symbols.length >= 3} onChange={() => toggle(instrument.symbol)} className="h-4 w-4 accent-[var(--accent-primary)]" />{instrument.name}</label>)}</fieldset>
       {errors.length > 0 && <div className="mb-3"><Notice error>部分对比数据读取失败：{[...new Set(errors)].join('；')}</Notice></div>}
@@ -197,8 +199,8 @@ function InstrumentPanel({ detail, loading, error, refresh }: { detail?: Researc
   const minuteMatchesQuote = Boolean(detail?.minute?.date && detail.minute.date === quoteDate)
   const technicalDate = detail?.bars.reduce((latest, bar) => bar.date > latest ? bar.date : latest, '')
   return (
-    <section className={sectionClass}>
-      <Header title={detail?.instrument.name || '标的走势'} icon={<Activity className="h-4 w-4 text-[var(--accent-primary)]" />} action={<button type="button" onClick={refresh} title="刷新标的" aria-label="刷新标的" className="rounded-md border border-[var(--input-border)] p-2 text-theme-secondary"><RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} /></button>} />
+    <section id="instrument-detail" className={cn(sectionClass, 'research-target')}>
+      <Header title={detail?.instrument.name || '标的走势'} icon={<Activity className="h-4 w-4 text-[var(--accent-primary)]" />} action={<button type="button" onClick={refresh} title="刷新标的" aria-label="刷新标的" className="desk-button w-11"><RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} /></button>} />
       {error && <div className="mb-4"><Notice error>{error.message}{detail && '；保留上次成功数据。'}</Notice></div>}
       {detail && <>
         <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><div className="flex items-baseline gap-4"><span className="text-2xl font-semibold tabular-nums text-theme-primary">{price(quote?.price)}</span><span className={cn('text-lg font-semibold tabular-nums', changeClass(quote?.change_pct))}>{percent(quote?.change_pct)}</span></div><div className="mt-2 flex flex-wrap gap-x-3 text-xs text-theme-muted"><span>{detail.instrument.symbol}</span><span>行情 {quote ? timestamp(quote.timestamp) : '暂缺'}</span>{quote?.delayed && <span className="text-warning">上游行情延迟</span>}</div></div><div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-theme-secondary"><span>开 {price(quote?.open)}</span><span>高 {price(quote?.high)}</span><span>低 {price(quote?.low)}</span><span>昨收 {price(quote?.prev_close)}</span></div></div>
@@ -219,7 +221,66 @@ function InstrumentPanel({ detail, loading, error, refresh }: { detail?: Researc
   )
 }
 
+const researchSections = [
+  { id: 'market-overview', label: '大盘概览' },
+  { id: 'instruments', label: '标的行情' },
+  { id: 'instrument-detail', label: '标的走势', needsSymbol: true },
+  { id: 'comparison', label: '走势对比', needsSymbol: true },
+  { id: 'formula-study', label: '公式实验', needsSymbol: true },
+  { id: 'event-study', label: '事件验证', needsSymbol: true },
+  { id: 'sector-flows', label: '板块资金' },
+  { id: 'market-news', label: '消息来源' },
+]
+
+function ResearchNavigation({ hasSymbol }: { hasSymbol: boolean }) {
+  const navigation = useRef<HTMLElement>(null)
+  const [activeId, setActiveId] = useState('market-overview')
+  const links = useMemo(() => researchSections.filter(item => !item.needsSymbol || hasSymbol), [hasSymbol])
+
+  useEffect(() => {
+    const bar = navigation.current
+    if (!bar) return
+    const targets = links.map(link => document.getElementById(link.id))
+    const update = () => {
+      const cutoff = bar.getBoundingClientRect().bottom + 24
+      const atEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2
+      const index = atEnd ? targets.length - 1 : targets.findLastIndex(target => target && target.getBoundingClientRect().top <= cutoff)
+      setActiveId(links[Math.max(0, index)].id)
+    }
+    update()
+    window.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('resize', update)
+    return () => {
+      window.removeEventListener('scroll', update)
+      window.removeEventListener('resize', update)
+    }
+  }, [links])
+
+  useEffect(() => {
+    const bar = navigation.current
+    const active = bar?.querySelector<HTMLElement>('[aria-current]')
+    if (!bar || !active) return
+    if (active.offsetLeft < bar.scrollLeft || active.offsetLeft + active.offsetWidth > bar.scrollLeft + bar.clientWidth) {
+      bar.scrollLeft = active.offsetLeft - (bar.clientWidth - active.offsetWidth) / 2
+    }
+  }, [activeId])
+
+  return (
+    <nav ref={navigation} aria-label="研究页定位" className="research-anchor-nav sticky z-30 flex gap-4 overflow-x-auto border-b border-[var(--card-border)] bg-[var(--background)] sm:gap-6">
+      {links.map(({ id, label }) => (
+        <a key={id} href={'#' + id} aria-current={id === activeId ? 'location' : undefined}
+          className={cn('inline-flex min-h-12 shrink-0 items-center border-b-2 px-1 text-sm font-medium focus-visible:-outline-offset-2',
+            id === activeId ? 'border-[var(--accent-primary)] text-accent' : 'border-transparent text-theme-secondary hover:text-theme-primary')}>
+          {label}
+        </a>
+      ))}
+    </nav>
+  )
+}
+
 export default function ResearchPage() {
+  const headerRef = useRef<HTMLElement>(null)
+  const headerHeight = useObservedHeaderHeight(headerRef)
   const overview = useMarketResearchOverview()
   const [requestedSymbol, setRequestedSymbol] = useState('sz159994')
   const [group, setGroup] = useState('all')
@@ -237,31 +298,58 @@ export default function ResearchPage() {
   const refresh = () => { void overview.mutate(); void detail.mutate() }
   return (
     <div className="min-h-[100dvh]">
-      <AppTopBar standaloneResearch />
-      <main id="main-content" className="container mx-auto px-3 pb-10 sm:px-4">
-        <header className="flex flex-col gap-4 py-6 sm:flex-row sm:items-center sm:justify-between"><div><h1 className="text-2xl font-semibold text-theme-primary">市场研究</h1><div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-theme-muted"><span>{PHASES[overview.data?.market_phase || ''] || '等待市场状态'}</span><span>北京时间</span><span>读取 {timestamp(overview.data?.generated_at)}</span><span>自动刷新 {researchRefreshInterval(overview.data?.market_phase) / 1000} 秒</span></div></div><div className="flex items-center gap-3"><Link href="/holdings" className="flex items-center gap-1 text-sm text-theme-secondary hover:text-theme-primary">持仓<ArrowUpRight className="h-4 w-4" /></Link><button type="button" onClick={refresh} disabled={refreshing} title="刷新研究数据" aria-label="刷新研究数据" className="flex h-10 w-10 items-center justify-center rounded-md border border-[var(--input-border)] bg-[var(--input-bg)] text-theme-secondary disabled:opacity-50"><RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} /></button></div></header>
-        <p className="mb-5 max-w-4xl text-sm leading-7 text-theme-secondary">本工作区整理公开指数、ETF 与个股行情，支持日线技术条件、相对走势和历史事件研究。行情时间与读取时间分别标注；历史方向正确率不代表未来获利概率，ETF 场内价格也不等于场外基金最终净值。<Link href="/methodology" className="ml-1 text-[var(--accent-primary)] underline underline-offset-4">查看方法与来源限制</Link>。</p>
-        {overview.error && <Notice error>{overview.error.message}{overview.data ? '；当前保留上次成功数据。' : '，请确认本机数据服务已经启动。'}</Notice>}
+      <AppTopBar headerRef={headerRef} standaloneResearch />
+      <main id="main-content" className="research-workspace mx-auto w-full max-w-[1600px] px-3 pb-10 pt-5 sm:px-5 sm:pt-7 xl:px-8"
+        style={{ '--research-header': headerHeight ? headerHeight + 'px' : undefined } as CSSProperties}>
+        <PageHeading
+          title="市场研究"
+          description={overview.data ? '北京时间 · 数据读取 ' + timestamp(overview.data.generated_at) + ' · 自动刷新 ' + researchRefreshInterval(overview.data.market_phase) / 1000 + ' 秒' : undefined}
+          action={
+            <>
+              {overview.data && <span className="mr-2 text-sm font-medium text-accent">{PHASES[overview.data.market_phase] || '市场状态未知'}</span>}
+              <button type="button" onClick={refresh} disabled={refreshing} title="刷新研究数据" aria-label="刷新研究数据" className="desk-button w-11 disabled:opacity-50">
+                <RefreshCw aria-hidden="true" className={cn('h-4 w-4', refreshing && 'animate-spin')} />
+              </button>
+              <Link href="/methodology" className="desk-button px-3">数据口径<ArrowUpRight aria-hidden="true" className="h-4 w-4" /></Link>
+            </>
+          }
+          className="mb-3"
+        />
+        {overview.data && <ResearchNavigation hasSymbol={Boolean(selected)} />}
+        {overview.error && <Notice error>{overview.error.message}{overview.data ? '；当前保留上次成功数据。' : '，可点击上方刷新按钮重试。'}</Notice>}
         {overview.isLoading && <div role="status" className="border-t border-[var(--card-border)] py-14 text-center text-sm text-theme-muted">正在读取行情、市场宽度与消息…</div>}
         {overview.data && <>
           {(overview.data.quote_meta.stale || overview.data.breadth_meta.stale || overview.data.news_meta.stale) && <div className="mb-3"><Notice>部分上游数据已过期，时间与错误详情见各数据来源。当前显示缓存数据。</Notice></div>}
           <section className={sectionClass}>
-            <Header title="大盘概览" icon={<Activity className="h-4 w-4 text-[var(--accent-primary)]" />} />
-            <div className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-5">{indices.map((quote) => <button key={quote.symbol} type="button" onClick={() => setRequestedSymbol(quote.symbol)} className="min-w-0 text-left"><Metric label={quote.name} value={number(quote.price)} detail={timestamp(quote.timestamp)} /><div className={cn('mt-1 text-sm font-semibold tabular-nums', changeClass(quote.change_pct))}>{percent(quote.change_pct)}{quote.delayed && <span className="ml-2 text-xs font-normal text-warning">延迟</span>}</div></button>)}</div>
+            <Header id="market-overview" title="大盘概览" icon={<Activity className="h-4 w-4 text-[var(--accent-primary)]" />} />
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">{indices.map((quote) => <button key={quote.symbol} type="button" aria-pressed={selected?.symbol === quote.symbol} onClick={() => setRequestedSymbol(quote.symbol)} className="min-w-0 rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-3 text-left transition-colors hover:border-[var(--accent-primary)] aria-pressed:border-accent aria-pressed:bg-accent-soft sm:p-4"><Metric label={quote.name} value={number(quote.price)} detail={timestamp(quote.timestamp)} /><div className={cn('mt-1 text-sm font-semibold tabular-nums', changeClass(quote.change_pct))}>{percent(quote.change_pct)}{quote.delayed && <span className="ml-2 text-xs font-normal text-warning">延迟</span>}</div></button>)}</div>
             {indices.length === 0 && <p className="text-sm text-theme-muted">暂无指数行情</p>}
             <div className="mt-4"><Source meta={overview.data.quote_meta} label="指数行情" /></div>
-            <div className="mt-5 border-t border-[var(--card-border)] pt-5">{breadth ? <><div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4"><Metric label="沪深上涨" value={number(breadth.advancing, 0)} className="text-up" /><Metric label="沪深下跌" value={number(breadth.declining, 0)} className="text-down" /><Metric label="平盘" value={number(breadth.unchanged, 0)} /><Metric label="沪深成交额" value={`${number(breadth.turnover_yuan / 100_000_000, 1)} 亿`} /></div>{breadthTotal > 0 && <div className="mt-4 flex h-1.5 w-full overflow-hidden rounded-sm" aria-label={`上涨 ${breadth.advancing} 家，下跌 ${breadth.declining} 家，平盘 ${breadth.unchanged} 家`}><span style={{ width: `${breadth.advancing / breadthTotal * 100}%`, background: 'var(--accent-up)' }} /><span style={{ width: `${breadth.declining / breadthTotal * 100}%`, background: 'var(--accent-down)' }} /><span className="bg-[var(--text-muted)]" style={{ width: `${breadth.unchanged / breadthTotal * 100}%` }} /></div>}</> : <p className="text-sm text-theme-muted">市场宽度暂不可用</p>}<div className="mt-3"><Source meta={overview.data.breadth_meta} label="沪深市场宽度" /></div></div>
+            <div className="mt-5 border-t border-[var(--card-border)] pt-5">{breadth ? <><div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4"><Metric label="沪深上涨" value={number(breadth.advancing, 0)} className="text-up" /><Metric label="沪深下跌" value={number(breadth.declining, 0)} className="text-down" /><Metric label="平盘" value={number(breadth.unchanged, 0)} /><Metric label="沪深成交额" value={`${number(breadth.turnover_yuan / 100_000_000, 1)} 亿`} /></div>{breadthTotal > 0 && <div className="mt-4 flex h-2 w-full overflow-hidden rounded-sm" aria-label={`上涨 ${breadth.advancing} 家，下跌 ${breadth.declining} 家，平盘 ${breadth.unchanged} 家`}><span style={{ width: `${breadth.advancing / breadthTotal * 100}%`, background: 'var(--accent-up)' }} /><span style={{ width: `${breadth.declining / breadthTotal * 100}%`, background: 'var(--accent-down)' }} /><span className="bg-[var(--text-muted)]" style={{ width: `${breadth.unchanged / breadthTotal * 100}%` }} /></div>}</> : <p className="text-sm text-theme-muted">市场宽度暂不可用</p>}<div className="mt-3"><Source meta={overview.data.breadth_meta} label="沪深市场宽度" /></div></div>
           </section>
           <section className={sectionClass}>
-            <Header title="标的行情" action={<label className="flex items-center gap-2 text-xs text-theme-muted">分组<select aria-label="标的分组" value={group} onChange={(event) => setGroup(event.target.value)} className={inputClass}><option value="all">全部</option>{groups.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>} />
+            <Header id="instruments" title="标的行情" action={<label className="flex items-center gap-2 text-xs text-theme-muted">分组<select aria-label="标的分组" value={group} onChange={(event) => setGroup(event.target.value)} className={inputClass}><option value="all">全部</option>{groups.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>} />
             <div className="overflow-x-auto"><table className="w-full text-left"><thead className="text-xs text-theme-muted"><tr><th className="pb-2 text-left font-normal">标的</th><th className="pb-2 text-right font-normal">最新</th><th className="pb-2 pl-4 text-right font-normal">涨跌</th><th className="hidden pb-2 pl-4 text-right font-normal sm:table-cell">行情时间</th></tr></thead><tbody>{filtered.map((instrument) => <QuoteRow key={instrument.symbol} instrument={instrument} quote={quotes.get(instrument.symbol)} selected={selected?.symbol === instrument.symbol} onSelect={() => setRequestedSymbol(instrument.symbol)} />)}</tbody></table></div>
             {!filtered.length && <p className="py-6 text-center text-sm text-theme-muted">当前分组暂无标的</p>}
             <label className="mt-4 flex flex-col gap-2 text-xs text-theme-secondary sm:flex-row sm:items-center">当前研究<select aria-label="当前研究标的" className={cn(inputClass, 'sm:min-w-72')} value={selected?.symbol || ''} onChange={(event) => setRequestedSymbol(event.target.value)}>{instruments.map((instrument) => <option key={instrument.symbol} value={instrument.symbol}>{instrument.name} · {instrument.symbol}</option>)}</select></label>
           </section>
-          {selected && <><InstrumentPanel key={`detail-${selected.symbol}`} detail={detail.data?.instrument.symbol === selected.symbol ? detail.data : undefined} loading={detail.isLoading} error={detail.error} refresh={() => void detail.mutate()} /><Comparison instruments={instruments} phase={overview.data.market_phase} /><MarketFormulaWorkspace instruments={instruments} phase={overview.data.market_phase} /><EventStudy key={`study-${selected.symbol}`} symbol={selected.symbol} name={selected.name} /></>}
-          <MarketSectorFlows phase={overview.data.market_phase} />
+          {selected && (
+            <>
+              <InstrumentPanel
+                key={selected.symbol}
+                detail={detail.data?.instrument.symbol === selected.symbol ? detail.data : undefined}
+                loading={detail.isLoading}
+                error={detail.error}
+                refresh={() => void detail.mutate()}
+              />
+              <Comparison instruments={instruments} phase={overview.data.market_phase} />
+              <div id="formula-study" className="research-target"><MarketFormulaWorkspace instruments={instruments} phase={overview.data.market_phase} /></div>
+              <div id="event-study" className="research-target"><EventStudy key={selected.symbol} symbol={selected.symbol} name={selected.name} /></div>
+            </>
+          )}
+          <div id="sector-flows" className="research-target"><MarketSectorFlows phase={overview.data.market_phase} /></div>
           <section className={sectionClass}>
-            <Header title="最新消息" icon={<ExternalLink className="h-4 w-4 text-[var(--accent-primary)]" />} action={<span className="text-xs text-theme-muted">原文报道</span>} />
+            <Header id="market-news" title="最新消息" icon={<ExternalLink className="h-4 w-4 text-[var(--accent-primary)]" />} action={<span className="text-xs text-theme-muted">原文报道</span>} />
             <ul className="divide-y divide-[var(--card-border)]">{overview.data.news.map((item, index) => <li key={`${item.url}-${index}`}><a href={item.url} target="_blank" rel="noopener noreferrer" className="flex items-start justify-between gap-4 py-3 text-sm text-theme-secondary hover:text-theme-primary"><span className="min-w-0"><span className="block break-words leading-6">{item.title}</span><span className="mt-1 block text-xs text-theme-muted">{item.date || '日期未提供'}{item.related && <span className="ml-3 text-[var(--accent-primary)]">科技相关</span>}</span></span><ExternalLink className="mt-1 h-3.5 w-3.5 shrink-0 text-theme-muted" /></a></li>)}</ul>
             {overview.data.news.length === 0 && <p className="py-6 text-sm text-theme-muted">暂无可读取的消息原文</p>}
             <div className="mt-3"><Source meta={overview.data.news_meta} label="消息" /></div>

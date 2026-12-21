@@ -261,6 +261,26 @@ test.describe('authentication and navigation', () => {
     await expect(settings.getByText('视图模式')).toBeVisible()
   })
 
+  test('keeps manual refresh and the account menu accessible on smaller screens', async ({ page }) => {
+    await mockAppApi(page, 'authenticated')
+    await page.goto('/')
+    const header = page.getByRole('banner').first()
+    for (const width of [1440, 1024, 390, 320]) {
+      await page.setViewportSize({ width, height: 820 })
+      await expect(page.getByRole('button', { name: '手动刷新' })).toBeVisible()
+      const account = header.getByRole('button', { name: /打开测试用户的账户菜单/ })
+      await account.click()
+      const menu = header.locator('.switcher-dropdown-panel').filter({ hasText: '账户入口' })
+      await expect(menu).toBeVisible()
+      const bounds = await menu.boundingBox()
+      expect(bounds!.x).toBeGreaterThanOrEqual(0)
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width)
+      await page.keyboard.press('Escape')
+      await expect(menu).toBeHidden()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+    }
+  })
+
   test('keeps the login task in the first mobile viewport', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await mockAppApi(page)
@@ -380,4 +400,18 @@ test('primary actions and supporting text remain readable in all saved themes', 
       await page.screenshot({ path: testInfo.outputPath('login-' + theme + '-' + width + '.png'), fullPage: true })
     }
   }
+})
+
+test('keyboard search returns focus and does not steal slash from the search input', async ({ page }) => {
+  await mockAppApi(page)
+  await page.goto('/')
+  const trigger = page.getByRole('button', { name: '搜索基金代码或名称' })
+  await expect(page.getByRole('link', { name: '登录', exact: true })).toBeVisible()
+  await page.keyboard.press('/')
+  const input = page.getByRole('dialog', { name: '搜索基金' }).getByRole('textbox')
+  await expect(input).toBeFocused()
+  await input.press('/')
+  await expect(input).toHaveValue('/')
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
 })

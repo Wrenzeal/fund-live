@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 
 const names: Record<string, string> = { '005827': '易方达蓝筹精选混合', '003095': '中欧医疗健康混合' }
 
-async function mockAuction(page: Page, options: { minimal?: boolean; authenticated?: boolean; session?: 'call_auction' | 'morning'; historyError?: boolean; emptyHistory?: boolean; delayedSecondFund?: boolean } = {}) {
+async function mockAuction(page: Page, options: { holdingState?: 'empty' | 'error' | 'zero' | 'partial'; minimal?: boolean; authenticated?: boolean; session?: 'call_auction' | 'morning'; historyError?: boolean; emptyHistory?: boolean; delayedSecondFund?: boolean } = {}) {
   const requested: string[] = []
   let historyError = options.historyError
   await page.addInitScript(minimal => localStorage.setItem('fund-ui-preferences-v1', JSON.stringify({ themeType: 'classic', viewMode: minimal ? 'minimal' : 'professional' })), options.minimal)
@@ -22,7 +22,12 @@ async function mockAuction(page: Page, options: { minimal?: boolean; authenticat
     const match = url.pathname.match(/\/fund\/(\d{6})(?:\/(.+))?$/)
     if (match) {
       const [, id, endpoint] = match
-      if (endpoint === 'holdings') return ok({ fund: fund(id), holdings: [], display_items: [] })
+      if (endpoint === 'holdings') {
+        if (options.holdingState === 'error') return route.fulfill({ status: 503, json: { success: false } })
+        const item = { item_type: 'stock', code: '600001', name: '测试持仓', holding_ratio: '0', reporting_period: '2026-09-30' }
+        const items = options.holdingState === 'zero' ? [item] : options.holdingState === 'partial' ? [item, { ...item, code: '600002', holding_ratio: undefined }] : []
+        return ok({ fund: fund(id), holdings: [], display_items: items })
+      }
       if (endpoint === 'history') {
         if (options.delayedSecondFund && id === '003095') await new Promise(resolve => setTimeout(resolve, 1400))
         if (historyError) return route.fulfill({ status: 503, json: { success: false, error: { message: '历史数据服务暂不可用' } } })
@@ -31,7 +36,7 @@ async function mockAuction(page: Page, options: { minimal?: boolean; authenticat
           { fund_id: id, date: '2026-11-02', net_asset_val: id === '005827' ? '1.5' : '2.2', daily_return: '2' },
         ] })
       }
-      if (endpoint === 'dashboard') return ok({ fund: fund(id), estimate: { fund_id: id, fund_name: names[id], change_percent: '9.99', estimate_nav: '1.6', prev_nav: '1.5' }, time_series: [], session: 'call_auction' })
+      if (endpoint === 'dashboard') return ok({ fund: fund(id), estimate: { fund_id: id, fund_name: names[id], change_percent: '9.99', estimate_nav: '1.6', prev_nav: '1.5', ...(options.holdingState === 'empty' && { holding_details: [], total_hold_ratio: '0' }) }, time_series: [], session: 'call_auction' })
       if (endpoint === 'timeseries') return ok({ points: [] })
       if (!endpoint) return ok(fund(id))
     }
@@ -104,6 +109,32 @@ test('switching funds during auction cannot show the previous fund history', asy
   await expect(page.getByText('+4.76%', { exact: true })).toBeVisible()
 })
 
+test('missing holding coverage is not presented as a verified zero', async ({ page }) => {
+  await mockAuction(page, { session: 'morning' })
+  await page.goto('/?fund=005827')
+  await expect(page.getByText('交易中', { exact: true })).toBeVisible()
+  await expect(page.getByRole('region', { name: '估值依据' }).getByText('重仓股覆盖', { exact: true }).locator('xpath=..')).toContainText('暂无数据')
+  await expect(page.getByRole('region', { name: '估值依据' }).getByText('持仓占比', { exact: true }).locator('xpath=..')).toContainText('暂无数据')
+  await expect(page.getByText('0.00%', { exact: true })).toHaveCount(0)
+})
+
+for (const [session, holdingState, coverage, ratio] of [
+  ['call_auction', 'empty', '暂无数据', '暂无数据'],
+  ['call_auction', 'error', '暂不可用', '暂不可用'],
+  ['call_auction', 'zero', '1 只', '0.00%'],
+  ['call_auction', 'partial', '2 只', '数据不全'],
+  ['morning', 'empty', '暂无数据', '暂无数据'],
+] as const) {
+  test(session + ' holding metrics distinguish ' + holdingState, async ({ page }) => {
+    await mockAuction(page, { session, holdingState })
+    await page.goto('/?fund=005827')
+    const summary = page.getByRole('region', { name: '估值依据' })
+    await expect(summary.getByText('重仓股覆盖', { exact: true }).locator('..')).toContainText(coverage)
+    await expect(summary.getByText('持仓占比', { exact: true }).locator('..')).toContainText(ratio)
+    if (holdingState === 'zero') await expect(summary).toContainText('2026-09-30')
+  })
+}
+
 test('open trading still shows intraday estimates alongside official history', async ({ page }) => {
   await mockAuction(page, { session: 'morning' })
   await page.goto('/?fund=005827')
@@ -125,10 +156,55 @@ test('auction identity and history remain readable on desktop and mobile', async
     await page.getByText('近 30 日官方净值', { exact: true }).scrollIntoViewIfNeeded()
     const historyPanel = page.getByText('近 30 日官方净值', { exact: true }).locator('xpath=ancestor::section[1]')
     await expect(historyPanel.locator('.recharts-area-curve')).toBeVisible()
-    // Recharts draws the curve over its configured 700 ms animation.
-    await page.waitForTimeout(800)
     await historyPanel.screenshot({ path: testInfo.outputPath(`history-${theme}-${width}.png`), animations: 'disabled' })
     await page.evaluate(() => window.scrollTo(0, 0))
     await page.screenshot({ path: testInfo.outputPath(`auction-${theme}-${width}.png`), fullPage: true, animations: 'disabled' })
+  }
+})
+
+test('intraday slots follow Beijing time and the largest drag stays visible', async ({ page }, testInfo) => {
+  await mockAuction(page, { session: 'morning' })
+  const fund = { id: '005827', name: '成长精选混合 · 示例', category_name: '混合型', manager: '示例经理', company: '示例基金管理有限公司' }
+  const stocks = [
+    ['云川科技', '8.46', '0.1832'], ['山海智造', '7.85', '-0.2472'], ['海川电子', '6.25', '0.0802'], ['新辰能源', '5.20', '0.1352'],
+  ].map(([name, ratio, contribution], i) => ({ stock_name: name, stock_code: String(600001 + i), holding_ratio: ratio, contribution }))
+  const points = [0.12, 0.25, 0.18, 0.32, 0.29, 0.39, 0.3, 0.16, 0.2, 0.31, 0.34, 0.35, 0.44, 0.40, 0.49, 0.55, 0.48, 0.43, 0.36, 0.31, 0.27, 0.18, 0.24, 0.17, 0.1514]
+    .map((change, i) => ({ timestamp: new Date(Date.UTC(2026, 10, 3, 1, 30 + i * 5)).toISOString(), change_percent: String(change) }))
+  await page.route('**/fund/005827/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    const ok = (data: unknown) => route.fulfill({ json: { success: true, data } })
+    if (path.endsWith('/dashboard')) return ok({ fund, estimate: {
+      fund_id: fund.id, change_percent: '0.1514', estimate_nav: '1.5023', prev_nav: '1.5000', total_hold_ratio: '27.76',
+      data_source: '模拟行情', calculated_at: points.at(-1)!.timestamp, holding_details: stocks,
+    } })
+    if (path.endsWith('/holdings')) return ok({ fund, display_items: stocks.map(item => ({
+      code: item.stock_code, name: item.stock_name, item_type: 'stock', holding_ratio: item.holding_ratio, reporting_period: '2026-09-30',
+    })) })
+    if (path.endsWith('/history')) {
+      const navs = [1.422, 1.434, 1.425, 1.418, 1.441, 1.448, 1.471, 1.463, 1.475, 1.454, 1.467, 1.487, 1.479, 1.493, 1.483, 1.492, 1.5]
+      const dates = ['09', '12', '13', '14', '15', '16', '19', '20', '21', '22', '23', '26', '27', '28', '29', '30']
+      return ok({ fund_id: fund.id, days: 30, points: navs.map((nav, i) => ({
+        date: dates[i] ? '2026-10-' + dates[i] : '2026-11-02', net_asset_val: String(nav),
+      })) })
+    }
+    if (path.endsWith('/timeseries')) return ok({ display_date: '2026-11-03', points })
+    return route.fallback()
+  })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const [width, theme] of [[1440, 'dark'], [390, 'classic']] as const) {
+    await page.addInitScript(value => localStorage.setItem('fund-ui-preferences-v1', JSON.stringify({ themeType: value, viewMode: 'professional' })), theme)
+    await page.setViewportSize({ width, height: 1000 })
+    await page.goto('/?fund=005827')
+    await expect(page.getByText(/北京时间 .*11:30:00/)).toBeVisible()
+    await expect(page.getByText('分时最高 +0.55%')).toBeVisible()
+    const basis = page.getByRole('region', { name: '估值依据' })
+    await expect(basis.getByRole('listitem').first()).toContainText('山海智造')
+    await expect(basis.getByRole('listitem').first()).toContainText('-0.2472%')
+    await expect(basis).toContainText('27.76%')
+    await expect(basis).toContainText('2026-09-30')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
+    await expect(page.locator('.recharts-area-curve').last()).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+    await page.screenshot({ path: testInfo.outputPath(`valuation-${width}.png`), animations: 'disabled' })
   }
 })

@@ -19,13 +19,13 @@ const themes: { id: ThemeType; name: string; icon: React.ReactNode; description:
     id: 'classic',
     name: '纸白',
     icon: <Sun className="h-4 w-4" />,
-    description: '纸白松绿，清晰的金额与持仓层级',
+    description: '浅色背景，突出金额与持仓层级',
   },
   {
     id: 'dark',
     name: '深色',
     icon: <Moon className="h-4 w-4" />,
-    description: '深墨松绿，适合长时间查看',
+    description: '深色底板，重点数据以亮绿标识',
   },
   {
     id: 'cyber',
@@ -41,7 +41,7 @@ const viewModes: { id: ViewMode; name: string; description: string }[] = [
 ]
 
 const desktopToggleClass = cn(
-  'group relative flex items-center gap-2 overflow-hidden rounded-lg px-3 py-2',
+  'group relative flex min-h-11 items-center gap-2 overflow-hidden rounded-xl px-3 py-2',
   'glass switcher-toggle text-sm text-theme-secondary transition-all duration-200',
   'hover:bg-[var(--input-bg)] hover:text-theme-primary',
 )

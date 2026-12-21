@@ -1,13 +1,13 @@
 'use client'
 
-import { useMemo, memo } from 'react'
+import { useId, useMemo, memo } from 'react'
 import { cn, formatPercent } from '@/lib/utils'
 import { useMarketTradingState } from '@/hooks/use-market-status'
 import type { TimeSeriesPoint, FundEstimate, OfficialCloseInfo } from '@/hooks/use-fund-data'
 import {
     ResponsiveContainer,
     ComposedChart,
-    Line,
+    Area,
     XAxis,
     YAxis,
     Tooltip,
@@ -29,6 +29,7 @@ const TRADING_TIMES = {
 } as const
 
 // Fixed X-Axis ticks for A-Share trading day
+const beijingClock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const X_AXIS_TICKS = ['09:30', '10:00', '10:30', '11:00', '11:30', '13:00', '13:30', '14:00', '14:30', '15:00']
 
 interface ChartDataPoint {
@@ -45,6 +46,7 @@ interface IntradayChartProps {
     timeSeries: TimeSeriesPoint[]
     estimate?: FundEstimate
     isLoading?: boolean
+    error?: boolean
     isCallAuction?: boolean
     displayDate?: string
     isHistorical?: boolean
@@ -122,8 +124,8 @@ function mergeDataIntoTemplate(
 
     for (const point of realData) {
         const date = new Date(point.timestamp)
-        const hours = date.getHours()
-        const minutes = date.getMinutes()
+        if (!Number.isFinite(date.getTime()) || !Number.isFinite(parseFloat(point.change_percent))) continue
+        const [hours, minutes] = beijingClock.format(date).split(':').map(Number)
 
         // Round to nearest 5-minute slot
         const timeSlot = roundToNearestFiveMinutes(hours, minutes)
@@ -242,26 +244,23 @@ const ChartContent = memo(function ChartContent({
         () => prepareChartDataWithSessions(chartData) as PreparedChartDataPoint[],
         [chartData]
     )
+    const gradientId = useId()
     const strokeColor = isPositive ? 'var(--accent-up, #f43f5e)' : 'var(--accent-down, #10b981)'
 
     return (
         <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 1, height: 224 }}>
             <ComposedChart
                 data={preparedData}
-                margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
+                margin={{ top: 10, right: 18, left: 0, bottom: 0 }}
             >
                 <defs>
-                    <linearGradient id="positiveGradient" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="var(--accent-up, #f43f5e)" stopOpacity={0.3} />
-                        <stop offset="95%" stopColor="var(--accent-up, #f43f5e)" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="negativeGradient" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="var(--accent-down, #10b981)" stopOpacity={0.3} />
-                        <stop offset="95%" stopColor="var(--accent-down, #10b981)" stopOpacity={0} />
+                    <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor={strokeColor} stopOpacity={0.22} />
+                        <stop offset="100%" stopColor={strokeColor} stopOpacity={0.02} />
                     </linearGradient>
                 </defs>
 
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--card-border)" />
+                <CartesianGrid vertical={false} strokeDasharray="3 5" stroke="var(--card-border)" />
 
                 {/* Fixed X-Axis: Always 09:30 - 15:00 */}
                 <XAxis
@@ -276,8 +275,8 @@ const ChartContent = memo(function ChartContent({
                     interval={0}
                     tickFormatter={(value) => {
                         // Show only key ticks to avoid overlap
-                        if (['09:30', '11:30', '13:00', '15:00'].includes(value)) {
-                            return value
+                        if (['09:30', '11:30', '15:00'].includes(value)) {
+                            return value === '11:30' ? '11:30 / 13:00' : value
                         }
                         return ''
                     }}
@@ -302,29 +301,20 @@ const ChartContent = memo(function ChartContent({
                     content={<OfficialCloseTooltip />}
                 />
 
-                {/* Morning Session Line (09:30 - 11:30) */}
-                <Line
-                    type="monotone"
-                    dataKey="morningChange"
-                    stroke={strokeColor}
-                    strokeWidth={2}
-                    dot={false}
-                    animationDuration={300}
-                    connectNulls={false}
-                    activeDot={{ r: 4, strokeWidth: 2, fill: 'var(--background)' }}
-                />
-
-                {/* Afternoon Session Line (13:00 - 15:00) */}
-                <Line
-                    type="monotone"
-                    dataKey="afternoonChange"
-                    stroke={strokeColor}
-                    strokeWidth={2}
-                    dot={false}
-                    animationDuration={300}
-                    connectNulls={false}
-                    activeDot={{ r: 4, strokeWidth: 2, fill: 'var(--background)' }}
-                />
+                {(['morningChange', 'afternoonChange'] as const).map(key => (
+                    <Area
+                        key={key}
+                        type="linear"
+                        dataKey={key}
+                        stroke={strokeColor}
+                        strokeWidth={2.2}
+                        fill={'url(#' + gradientId + ')'}
+                        dot={preparedData.filter(point => point[key] !== null).length === 1 ? { r: 3, fill: strokeColor } : false}
+                        isAnimationActive={false}
+                        connectNulls={false}
+                        activeDot={{ r: 4, strokeWidth: 2, fill: 'var(--background)' }}
+                    />
+                ))}
 
                 {officialClose?.display_status === 'ready' && officialClose.daily_return && (
                     <ReferenceDot
@@ -350,6 +340,7 @@ export function IntradayChart({
     timeSeries,
     estimate,
     isLoading,
+    error,
     isCallAuction = false,
     displayDate,
     isHistorical = false,
@@ -366,15 +357,15 @@ export function IntradayChart({
         // If we have real data, merge it in
         if (timeSeries.length > 0) {
             const merged = mergeDataIntoTemplate(template, timeSeries, officialClose)
-            return { chartData: merged, hasData: true }
+            return { chartData: merged, hasData: merged.some(point => point.change !== null) }
         }
 
         return { chartData: mergeDataIntoTemplate(template, [], officialClose), hasData: false }
     }, [officialClose, timeSeries])
 
-    // Determine overall trend direction
+    // A historical series must use its own last point, not today’s estimate.
     const isPositive = useMemo(() => {
-        if (estimate) {
+        if (!isHistorical && estimate && Number.isFinite(parseFloat(estimate.change_percent))) {
             return parseFloat(estimate.change_percent) >= 0
         }
         // Find the last non-null data point
@@ -385,28 +376,26 @@ export function IntradayChart({
             }
         }
         return true
-    }, [estimate, chartData])
+    }, [estimate, chartData, isHistorical])
 
-    // Calculate Y-axis domain
+    const changes = useMemo(() => chartData.flatMap(point => point.change === null ? [] : [point.change]), [chartData])
     const yDomain = useMemo((): [number, number] => {
-        const changes = chartData
-            .map(d => d.change)
-            .filter((c): c is number => c !== null)
-
-        if (changes.length === 0) {
+        const official = chartData.at(-1)?.officialCloseChange
+        const values = official != null && Number.isFinite(official) ? [...changes, official] : changes
+        if (!values.length || values.every(change => change === 0)) {
             // No data: show symmetric default range
             return [-1, 1]
         }
 
-        const minChange = Math.min(...changes, 0)
-        const maxChange = Math.max(...changes, 0)
+        const minChange = Math.min(...values, 0)
+        const maxChange = Math.max(...values, 0)
 
         // Add 20% padding and round to tenths
         return [
             Math.floor(minChange * 1.2 * 10) / 10,
             Math.ceil(maxChange * 1.2 * 10) / 10
         ]
-    }, [chartData])
+    }, [changes, chartData])
 
     // Format display date for UI
     const formattedDate = useMemo(() => {
@@ -426,7 +415,7 @@ export function IntradayChart({
 
     return (
         <div className={cn('glass rounded-xl p-4 sm:p-6', className)}>
-            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-lg font-semibold text-theme-primary">分时走势</h3>
                     {isHistorical && (
@@ -448,13 +437,15 @@ export function IntradayChart({
                 <div className="flex items-center gap-2 text-xs text-theme-muted sm:justify-end">
                     {isCallAuction ? (
                         <span>集合竞价中</span>
-                    ) : isTrading ? (
+                    ) : error ? (
+                        <span className="text-warning">{hasData ? '更新失败，保留上次结果' : '暂不可用'}</span>
+                    ) : hasData && isTrading && !isHistorical ? (
                         <>
-                            <span className="inline-block w-2 h-2 rounded-full bg-success-soft live-indicator" />
+                            <span className="inline-block w-2 h-2 rounded-full bg-[var(--accent-primary)]" />
                             <span>实时更新</span>
                         </>
                     ) : (
-                        <span>休市中</span>
+                        <span>{isHistorical ? '历史估值' : isTrading ? '等待数据' : '休市中'}</span>
                     )}
                 </div>
             </div>
@@ -471,6 +462,10 @@ export function IntradayChart({
                     <div className="h-full flex items-center justify-center">
                         <div className="skeleton w-full h-full rounded-lg" />
                     </div>
+                ) : !hasData ? (
+                    <div role="status" className="chart-empty grid h-full place-content-center rounded-lg px-4 text-center text-sm leading-6 text-theme-secondary">
+                        {error ? '分时数据读取失败，请手动刷新。' : '暂无可绘制的分时估值'}
+                    </div>
                 ) : (
                     <ChartContent
                         chartData={chartData}
@@ -481,11 +476,12 @@ export function IntradayChart({
                 )}
             </div>
 
-            {/* Trading hours indicator */}
-            <div className="mt-4 flex justify-between text-xs text-theme-muted">
-                <span>09:30</span>
-                <span className="text-warning">— 午休 —</span>
-                <span>15:00</span>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs leading-5 text-theme-muted">
+                {hasData && <div className="flex flex-wrap gap-x-4 tabular-nums text-theme-secondary">
+                    <span>分时最高 {formatPercent(String(Math.max(...changes))).text}</span>
+                    <span>分时最低 {formatPercent(String(Math.min(...changes))).text}</span>
+                </div>}
+                <span>北京时间 · 盘中估算仅供参考，以公布净值为准。</span>
             </div>
         </div>
     )

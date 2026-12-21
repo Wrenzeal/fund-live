@@ -5,6 +5,7 @@ import { LoaderCircle } from "lucide-react";
 import type { Fund } from "@/hooks/use-fund-data";
 import type { HoldingAggregateEntry } from "@/hooks/use-user-portfolio";
 import { ActionButton } from "@/components/ui/action-button";
+import { DatePicker } from "@/components/ui/date-picker";
 import { cn } from "@/lib/utils";
 import type { TradeTiming } from "@/lib/holding-display";
 
@@ -163,7 +164,7 @@ export function HoldingRecordComposer({
           </div>
           <div>
             <label htmlFor={`${formID}-date`} className="mb-2 block text-sm font-medium text-theme-primary">交易日期</label>
-            <input id={`${formID}-date`} type="date" value={tradeDate} onChange={(event) => onTradeDateChange(event.target.value)} required className={inputClass} />
+            <DatePicker id={`${formID}-date`} calendarName="交易日期" value={tradeDate} onChange={onTradeDateChange} required className={inputClass} />
             <div className="mt-1 flex flex-wrap gap-1">
               {[
                 { label: "今天", value: todayTradeDate },

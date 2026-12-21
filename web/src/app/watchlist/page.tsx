@@ -1,1311 +1,424 @@
-"use client";
+'use client'
 
-import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import {
-  Check,
-  ChevronDown,
-  FileSearch,
-  FolderPlus,
-  GripVertical,
-  Layers3,
-  LoaderCircle,
-  Palette,
-  PencilLine,
-  Plus,
-  Sparkles,
-  Trash2,
-  X,
-} from "lucide-react";
-import { AccountAreaShell } from "@/components/account-area-shell";
-import { ActionButton } from "@/components/ui/action-button";
-import { EmptyState } from "@/components/ui/empty-state";
-import { StatusBanner } from "@/components/ui/status-banner";
-import { Surface } from "@/components/ui/surface";
-import { FloatingListbox } from "@/components/floating-listbox";
-import { ScrollReveal, ScrollRevealStack } from "@/components/scroll-reveal";
-import { WatchlistFundCard } from "@/components/watchlist-fund-card";
-import { useCurrentUser } from "@/hooks/use-auth";
-import { useFundSearch } from "@/hooks/use-fund-data";
-import {
-  useUserPortfolio,
-  type WatchlistGroup,
-} from "@/hooks/use-user-portfolio";
-import {
-  GROUP_ACCENT_OPTIONS,
-  type WatchlistAccent,
-  watchlistAccentBadgeClass,
-  watchlistAccentLabel,
-  watchlistAccentToClass,
-} from "@/lib/watchlist-accent";
-import { cn } from "@/lib/utils";
+import { useLayoutEffect, useRef, useState, type DragEvent } from 'react'
+import { Check, ChevronDown, FolderPlus, GripVertical, Layers3, PencilLine, Plus, Search, Trash2, X } from 'lucide-react'
+import { AccountAreaShell } from '@/components/account-area-shell'
+import { ActionButton } from '@/components/ui/action-button'
+import { EmptyState } from '@/components/ui/empty-state'
+import { StatusBanner } from '@/components/ui/status-banner'
+import { Surface } from '@/components/ui/surface'
+import { WatchlistFundCard } from '@/components/watchlist-fund-card'
+import { useCurrentUser } from '@/hooks/use-auth'
+import { useFundSearch } from '@/hooks/use-fund-data'
+import { useWatchlistWorkspace, type WatchlistGroup } from '@/hooks/use-user-portfolio'
+import { GROUP_ACCENT_OPTIONS, watchlistAccentLabel } from '@/lib/watchlist-accent'
+import { cn } from '@/lib/utils'
 
-type GroupViewMode = "all" | "focused";
+type Portfolio = ReturnType<typeof useWatchlistWorkspace>
+type GroupAction =
+  | { type: 'create' | 'demo' }
+  | { type: 'edit' | 'add' | 'move'; group: WatchlistGroup }
+
+const fieldClass = 'min-h-11 w-full min-w-0 rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 py-2 text-base text-theme-primary placeholder:text-theme-secondary sm:text-sm'
+const anchorOffset = 'var(--account-shell-anchor-offset, 112px)'
+
+function GroupDot({ accent }: { accent: string }) {
+  const option = GROUP_ACCENT_OPTIONS.find(item => item.value === accent) ?? GROUP_ACCENT_OPTIONS[0]
+  return <span title={watchlistAccentLabel(accent)} aria-hidden="true" className={cn('h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-[var(--input-border)]', option.dot)} />
+}
+
 export default function WatchlistPage() {
-  const { user, isLoading } = useCurrentUser();
-  const {
-    watchlistGroups,
-    totalWatchlistFunds,
-    seedDemoData,
-    createGroup,
-    updateGroup,
-    reorderGroups,
-    deleteGroup,
-    addFundToGroup,
-    removeFundFromGroup,
-  } = useUserPortfolio(user?.id ?? null);
+  const { user, isLoading } = useCurrentUser()
+  const portfolio = useWatchlistWorkspace(user?.id ?? null)
+  const { watchlistGroups, isWatchlistLoading, totalWatchlistFunds, groupsError, mutateWatchlistGroups: retryGroups } = portfolio
+  const [query, setQuery] = useState('')
+  const [focusedId, setFocusedId] = useState('')
+  const [single, setSingle] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => new Set<string>())
+  const [action, setAction] = useState<GroupAction | null>(null)
+  const [draggingId, setDraggingId] = useState('')
+  const [dropId, setDropId] = useState('')
+  const [pendingOrder, setPendingOrder] = useState<WatchlistGroup[] | null>(null)
+  const [orderError, setOrderError] = useState('')
 
-  const [groupName, setGroupName] = useState("");
-  const [groupDescription, setGroupDescription] = useState("");
-  const [selectedGroupID, setSelectedGroupID] = useState<string>("");
-  const [focusedGroupId, setFocusedGroupId] = useState<string>("");
-  const [groupViewMode, setGroupViewMode] = useState<GroupViewMode>("all");
-  const [groupSearchQuery, setGroupSearchQuery] = useState("");
-  const [collapsedGroupIds, setCollapsedGroupIds] = useState<Set<string>>(
-    new Set(),
-  );
-  const [animatingNavGroupId, setAnimatingNavGroupId] = useState<string | null>(
-    null,
-  );
-  const [animatingCollapseGroupId, setAnimatingCollapseGroupId] = useState<
-    string | null
-  >(null);
-  const [animatingEditGroupId, setAnimatingEditGroupId] = useState<
-    string | null
-  >(null);
-  const [isGroupMenuOpen, setIsGroupMenuOpen] = useState(false);
-  const groupMenuButtonRef = useRef<HTMLButtonElement | null>(null);
-  const [fundQuery, setFundQuery] = useState("");
-  const [isFundSearchMenuOpen, setIsFundSearchMenuOpen] = useState(false);
-  const fundSearchInputRef = useRef<HTMLInputElement | null>(null);
-  const [isCreatingGroup, setIsCreatingGroup] = useState(false);
-  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
-  const [editingGroupName, setEditingGroupName] = useState("");
-  const [editingGroupDescription, setEditingGroupDescription] = useState("");
-  const [editingGroupAccent, setEditingGroupAccent] =
-    useState<WatchlistAccent>("cyan");
-  const [savingGroupId, setSavingGroupId] = useState<string | null>(null);
-  const [draggingGroupId, setDraggingGroupId] = useState<string | null>(null);
-  const [dragOverGroupId, setDragOverGroupId] = useState<string | null>(null);
-  const [isReorderingGroups, setIsReorderingGroups] = useState(false);
-  const [localGroupOrderIds, setLocalGroupOrderIds] = useState<string[] | null>(
-    null,
-  );
-  const [deletingGroupID, setDeletingGroupID] = useState<string | null>(null);
-  const [watchlistFeedback, setWatchlistFeedback] = useState<{
-    type: "success" | "error";
-    message: string;
-  } | null>(null);
-  const groupSectionRefs = useRef<Record<string, HTMLElement | null>>({});
-  const navAnimationTimerRef = useRef<number | null>(null);
-  const collapseAnimationTimerRef = useRef<number | null>(null);
-  const editAnimationTimerRef = useRef<number | null>(null);
-  const { results, isLoading: isFundSearchLoading } = useFundSearch(fundQuery);
-  const visibleFundResults = useMemo(() => results.slice(0, 5), [results]);
-  const shouldShowFundSearchMenu =
-    isFundSearchMenuOpen && fundQuery.trim().length >= 2;
+  const groups = pendingOrder ?? watchlistGroups
+  const filter = query.trim().toLowerCase()
+  const filtered = filter ? groups.filter(group =>
+    group.name.toLowerCase().includes(filter) || group.description?.toLowerCase().includes(filter),
+  ) : groups
+  const focused = filtered.find(group => group.id === focusedId) ?? filtered[0]
+  const visible = single && focused ? [focused] : filtered
+  const canReorder = !single && !filter && groups.length > 1
 
-  const orderedWatchlistGroups = useMemo(() => {
-    if (
-      !localGroupOrderIds ||
-      localGroupOrderIds.length !== watchlistGroups.length
-    ) {
-      return watchlistGroups;
-    }
-
-    const groupByID = new Map(
-      watchlistGroups.map((group) => [group.id, group]),
-    );
-    const ordered = localGroupOrderIds
-      .map((id) => groupByID.get(id) ?? null)
-      .filter((group): group is WatchlistGroup => group !== null);
-
-    if (ordered.length !== watchlistGroups.length) {
-      return watchlistGroups;
-    }
-
-    return ordered;
-  }, [localGroupOrderIds, watchlistGroups]);
-
-  const selectedGroup = useMemo(
-    () =>
-      orderedWatchlistGroups.find((group) => group.id === selectedGroupID) ??
-      null,
-    [orderedWatchlistGroups, selectedGroupID],
-  );
-  const selectedGroupLabel = selectedGroup?.name || "选择一个分组";
-  const normalizedGroupSearch = groupSearchQuery.trim().toLowerCase();
-
-  const filteredGroups = useMemo(() => {
-    if (!normalizedGroupSearch) {
-      return orderedWatchlistGroups;
-    }
-
-    return orderedWatchlistGroups.filter((group) => {
-      const name = group.name.toLowerCase();
-      const description = (group.description || "").toLowerCase();
-      return (
-        name.includes(normalizedGroupSearch) ||
-        description.includes(normalizedGroupSearch)
-      );
-    });
-  }, [normalizedGroupSearch, orderedWatchlistGroups]);
-
-  const focusedGroup = useMemo(
-    () => filteredGroups.find((group) => group.id === focusedGroupId) ?? null,
-    [filteredGroups, focusedGroupId],
-  );
-
-  const visibleGroups = useMemo(() => {
-    if (groupViewMode === "focused") {
-      return focusedGroup ? [focusedGroup] : [];
-    }
-    return filteredGroups;
-  }, [filteredGroups, focusedGroup, groupViewMode]);
-
-  useEffect(() => {
-    if (watchlistGroups.length === 0) {
-      setFocusedGroupId("");
-      setSelectedGroupID("");
-      return;
-    }
-
-    if (
-      selectedGroupID &&
-      !watchlistGroups.some((group) => group.id === selectedGroupID)
-    ) {
-      setSelectedGroupID("");
-    }
-
-    if (
-      !focusedGroupId ||
-      !watchlistGroups.some((group) => group.id === focusedGroupId)
-    ) {
-      setFocusedGroupId(watchlistGroups[0].id);
-    }
-  }, [focusedGroupId, selectedGroupID, watchlistGroups]);
-
-  useEffect(() => {
-    if (filteredGroups.length === 0 || groupViewMode !== "focused") {
-      return;
-    }
-
-    if (!filteredGroups.some((group) => group.id === focusedGroupId)) {
-      setFocusedGroupId(filteredGroups[0].id);
-    }
-  }, [filteredGroups, focusedGroupId, groupViewMode]);
-
-  useEffect(() => {
-    if (
-      editingGroupId &&
-      !watchlistGroups.some((group) => group.id === editingGroupId)
-    ) {
-      setEditingGroupId(null);
-      setEditingGroupName("");
-      setEditingGroupDescription("");
-      setEditingGroupAccent("cyan");
-      setSavingGroupId(null);
-    }
-  }, [editingGroupId, watchlistGroups]);
-
-  useEffect(() => {
-    if (!localGroupOrderIds) {
-      return;
-    }
-
-    if (
-      watchlistGroups.length === localGroupOrderIds.length &&
-      watchlistGroups.every(
-        (group, index) => group.id === localGroupOrderIds[index],
-      )
-    ) {
-      setLocalGroupOrderIds(null);
-    }
-  }, [localGroupOrderIds, watchlistGroups]);
-
-  useEffect(() => {
-    return () => {
-      if (navAnimationTimerRef.current !== null) {
-        window.clearTimeout(navAnimationTimerRef.current);
-      }
-      if (collapseAnimationTimerRef.current !== null) {
-        window.clearTimeout(collapseAnimationTimerRef.current);
-      }
-      if (editAnimationTimerRef.current !== null) {
-        window.clearTimeout(editAnimationTimerRef.current);
-      }
-    };
-  }, []);
-
-  const reorderEnabled =
-    groupViewMode === "all" &&
-    normalizedGroupSearch === "" &&
-    orderedWatchlistGroups.length > 1;
-
-  const triggerNavAnimation = (groupID: string) => {
-    if (navAnimationTimerRef.current !== null) {
-      window.clearTimeout(navAnimationTimerRef.current);
-    }
-    setAnimatingNavGroupId(groupID);
-    navAnimationTimerRef.current = window.setTimeout(() => {
-      setAnimatingNavGroupId((current) =>
-        current === groupID ? null : current,
-      );
-      navAnimationTimerRef.current = null;
-    }, 560);
-  };
-
-  const triggerCollapseAnimation = (groupID: string) => {
-    if (collapseAnimationTimerRef.current !== null) {
-      window.clearTimeout(collapseAnimationTimerRef.current);
-    }
-    setAnimatingCollapseGroupId(groupID);
-    collapseAnimationTimerRef.current = window.setTimeout(() => {
-      setAnimatingCollapseGroupId((current) =>
-        current === groupID ? null : current,
-      );
-      collapseAnimationTimerRef.current = null;
-    }, 560);
-  };
-
-  const triggerEditAnimation = (groupID: string) => {
-    if (editAnimationTimerRef.current !== null) {
-      window.clearTimeout(editAnimationTimerRef.current);
-    }
-    setAnimatingEditGroupId(groupID);
-    editAnimationTimerRef.current = window.setTimeout(() => {
-      setAnimatingEditGroupId((current) =>
-        current === groupID ? null : current,
-      );
-      editAnimationTimerRef.current = null;
-    }, 560);
-  };
-
-  const handleChangeGroupViewMode = (mode: GroupViewMode) => {
-    setGroupViewMode(mode);
-  };
-
-  const handleFocusGroup = (groupID: string) => {
-    triggerNavAnimation(groupID);
-    setFocusedGroupId(groupID);
-    setCollapsedGroupIds((current) => {
-      const next = new Set(current);
-      next.delete(groupID);
-      return next;
-    });
-
-    if (groupViewMode === "focused") {
-      return;
-    }
-
-    window.requestAnimationFrame(() => {
-      groupSectionRefs.current[groupID]?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-    });
-  };
-
-  const toggleGroupCollapse = (groupID: string) => {
-    triggerCollapseAnimation(groupID);
-    setCollapsedGroupIds((current) => {
-      const next = new Set(current);
-      if (next.has(groupID)) {
-        next.delete(groupID);
-      } else {
-        next.add(groupID);
-      }
-      return next;
-    });
-  };
-
-  const handleCreateGroup = async () => {
-    if (isCreatingGroup) {
-      return;
-    }
-
-    setIsCreatingGroup(true);
-
-    try {
-      await createGroup(groupName, groupDescription);
-      setGroupName("");
-      setGroupDescription("");
-    } finally {
-      setIsCreatingGroup(false);
-    }
-  };
-
-  const openGroupEditor = (group: WatchlistGroup) => {
-    triggerEditAnimation(group.id);
-    setWatchlistFeedback(null);
-    setIsGroupMenuOpen(false);
-    setIsFundSearchMenuOpen(false);
-    setEditingGroupId(group.id);
-    setEditingGroupName(group.name);
-    setEditingGroupDescription(group.description || "");
-    setEditingGroupAccent((group.accent as WatchlistAccent) || "cyan");
-  };
-
-  const closeGroupEditor = () => {
-    setEditingGroupId(null);
-    setEditingGroupName("");
-    setEditingGroupDescription("");
-    setEditingGroupAccent("cyan");
-    setSavingGroupId(null);
-  };
-
-  const handleUpdateGroup = async (group: WatchlistGroup) => {
-    if (savingGroupId) {
-      return;
-    }
-
-    const normalizedName = editingGroupName.trim();
-    const normalizedDescription = editingGroupDescription.trim();
-    if (
-      normalizedName === group.name.trim() &&
-      normalizedDescription === (group.description || "").trim() &&
-      editingGroupAccent === group.accent
-    ) {
-      closeGroupEditor();
-      return;
-    }
-
-    setWatchlistFeedback(null);
-    setSavingGroupId(group.id);
-
-    try {
-      await updateGroup(
-        group.id,
-        normalizedName,
-        normalizedDescription,
-        editingGroupAccent,
-      );
-      setWatchlistFeedback({
-        type: "success",
-        message: `已更新「${normalizedName}」的分组信息。`,
-      });
-      closeGroupEditor();
-    } catch (error) {
-      setWatchlistFeedback({
-        type: "error",
-        message:
-          error instanceof Error
-            ? error.message
-            : "更新分组信息失败，请稍后重试。",
-      });
-      setSavingGroupId(null);
-    }
-  };
-
-  const handleReorderGroups = async (nextOrderIds: string[]) => {
-    if (isReorderingGroups) {
-      return;
-    }
-
-    setWatchlistFeedback(null);
-    setLocalGroupOrderIds(nextOrderIds);
-    setIsReorderingGroups(true);
-
-    try {
-      await reorderGroups(nextOrderIds);
-    } catch (error) {
-      setLocalGroupOrderIds(null);
-      setWatchlistFeedback({
-        type: "error",
-        message:
-          error instanceof Error
-            ? error.message
-            : "调整分组顺序失败，请稍后重试。",
-      });
-    } finally {
-      setIsReorderingGroups(false);
-      setDraggingGroupId(null);
-      setDragOverGroupId(null);
-    }
-  };
-
-  const handleGroupDragStart = (
-    event: DragEvent<HTMLElement>,
-    groupID: string,
-  ) => {
-    if (!reorderEnabled) {
-      return;
-    }
-    event.dataTransfer.effectAllowed = "move";
-    event.dataTransfer.setData("text/plain", groupID);
-    setDraggingGroupId(groupID);
-    setDragOverGroupId(groupID);
-  };
-
-  const handleGroupDragOver = (
-    event: DragEvent<HTMLElement>,
-    targetGroupID: string,
-  ) => {
-    if (
-      !reorderEnabled ||
-      !draggingGroupId ||
-      draggingGroupId === targetGroupID
-    ) {
-      return;
-    }
-
-    event.preventDefault();
-    setDragOverGroupId(targetGroupID);
-  };
-
-  const handleGroupDrop = async (targetGroupID: string) => {
-    if (
-      !reorderEnabled ||
-      !draggingGroupId ||
-      draggingGroupId === targetGroupID
-    ) {
-      setDraggingGroupId(null);
-      setDragOverGroupId(null);
-      return;
-    }
-
-    const currentIDs = orderedWatchlistGroups.map((group) => group.id);
-    const draggingIndex = currentIDs.indexOf(draggingGroupId);
-    const targetIndex = currentIDs.indexOf(targetGroupID);
-    if (draggingIndex === -1 || targetIndex === -1) {
-      setDraggingGroupId(null);
-      setDragOverGroupId(null);
-      return;
-    }
-
-    const nextOrder = [...currentIDs];
-    const [moved] = nextOrder.splice(draggingIndex, 1);
-    nextOrder.splice(targetIndex, 0, moved);
-    await handleReorderGroups(nextOrder);
-  };
-
-  const handleDeleteGroup = async (groupID: string) => {
-    if (deletingGroupID) {
-      return;
-    }
-
-    setDeletingGroupID(groupID);
-
-    try {
-      await new Promise((resolve) => window.setTimeout(resolve, 180));
-      await deleteGroup(groupID);
-    } finally {
-      setDeletingGroupID(null);
-    }
-  };
-
-  if (isLoading) {
-    return (
-      <AccountAreaShell
-        title="我的自选"
-        description="按分组管理重点关注的基金。"
-      >
-        <Surface padding="none" radius="xl" className="h-64 animate-pulse">
-          <span className="sr-only">正在加载自选分组</span>
-        </Surface>
-      </AccountAreaShell>
-    );
+  function toggleGroup(id: string, expand = false) {
+    setCollapsed(previous => {
+      const next = new Set(previous)
+      if (expand || next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
   }
 
-  if (!user) {
-    return (
-      <AccountAreaShell
-        title="我的自选"
-        description="按分组管理重点关注的基金。"
-      >
-        <EmptyState
-          icon={<Layers3 className="h-10 w-10" />}
-          title="登录后可查看我的自选"
-          description="登录后可同步查看和管理你的分组与基金清单。"
-          action={
-            <div className="flex justify-center gap-3">
-              <ActionButton href="/auth/login?returnTo=%2Fwatchlist" variant="subtle">
-                去登录
-              </ActionButton>
-              <ActionButton href="/auth/register?returnTo=%2Fwatchlist" variant="primary">
-                去注册
-              </ActionButton>
-            </div>
-          }
-        />
-      </AccountAreaShell>
-    );
+  function locate(id: string, scroll = !single) {
+    setFocusedId(id)
+    toggleGroup(id, true)
+    if (scroll) {
+      window.requestAnimationFrame(() => {
+        const section = document.getElementById(`watchlist-group-${id}`)
+        section?.focus({ preventScroll: true })
+        section?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+      })
+    }
   }
+
+  function endDrag() {
+    setDraggingId('')
+    setDropId('')
+  }
+
+  async function moveGroup(id: string, target: string) {
+    const from = groups.findIndex(group => group.id === id)
+    const to = groups.findIndex(group => group.id === target)
+    if (!canReorder || pendingOrder || from === -1 || to === -1 || from === to) return
+    const next = [...groups]
+    const [moved] = next.splice(from, 1)
+    next.splice(to, 0, moved)
+    setPendingOrder(next)
+    setOrderError('')
+    try {
+      await portfolio.reorderGroups(next.map(group => group.id))
+    } finally {
+      setPendingOrder(null)
+    }
+  }
+
+  function dropGroup(event: DragEvent<HTMLElement>, target: string) {
+    if (!draggingId) return
+    event.preventDefault()
+    endDrag()
+    void moveGroup(draggingId, target).catch(error => {
+      setOrderError(error instanceof Error ? error.message : '调整分组顺序失败，请重试。')
+    })
+  }
+
+  function showOnlyCurrent(only: boolean) {
+    setSingle(only)
+    if (only && focused) locate(focused.id, false)
+  }
+
+  function showAddedFund(id: string) {
+    if (!filtered.some(group => group.id === id)) setQuery('')
+    locate(id, true)
+  }
+
+  const loading = isLoading || isWatchlistLoading
+  const empty = !groups.length
+  const description = !user || loading || (groupsError && empty)
+    ? '按分组查看关注的基金与估算走势。'
+    : `${groups.length} 个分组 · ${totalWatchlistFunds} 条自选记录`
 
   return (
-    <AccountAreaShell
-      title="我的自选"
-      description="按分组整理关注的基金，并快速查看每只基金的实时预估涨跌幅与迷你走势。"
-    >
-      <ScrollRevealStack className="space-y-8">
-        {watchlistFeedback && (
-          <StatusBanner
-            tone={watchlistFeedback.type === "success" ? "success" : "warning"}
-          >
-            {watchlistFeedback.message}
-          </StatusBanner>
-        )}
-        <div className="grid gap-6 xl:grid-cols-[1.4fr_0.9fr]">
-          <Surface as="section" radius="xl" padding="md">
-            <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-              <div>
-                <div className="text-sm text-theme-muted">分组总览</div>
-                <div className="mt-1 text-3xl font-semibold text-theme-primary">
-                  {watchlistGroups.length} 个分组 / {totalWatchlistFunds} 只基金
-                </div>
-              </div>
-
-              {watchlistGroups.length === 0 && (
-                <ActionButton
-                  type="button"
-                  variant="subtle"
-                  onClick={() => void seedDemoData()}
-                >
-                  <Sparkles className="h-4 w-4" />
-                  快速开始
-                </ActionButton>
-              )}
-            </div>
-
-            <div className="grid gap-4 lg:grid-cols-2">
-              <label className="space-y-2">
-                <span className="text-sm text-theme-secondary">新增分组</span>
-                <input
-                  value={groupName}
-                  onChange={(event) => setGroupName(event.target.value)}
-                  placeholder="例如：核心观察"
-                  className="auth-input w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-theme-primary outline-none placeholder:text-theme-muted"
-                />
-              </label>
-
-              <label className="space-y-2">
-                <span className="text-sm text-theme-secondary">分组说明（可选）</span>
-                <input
-                  value={groupDescription}
-                  onChange={(event) => setGroupDescription(event.target.value)}
-                  placeholder="例如：长期定投、行业轮动等"
-                  className="auth-input w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-theme-primary outline-none placeholder:text-theme-muted"
-                />
-              </label>
-            </div>
-
-            <ActionButton
-              type="button"
-              variant="primary"
-              onClick={() => void handleCreateGroup()}
-              disabled={isCreatingGroup}
-              className={cn("mt-4", isCreatingGroup && "action-button-pop")}
-            >
-              {isCreatingGroup ? (
-                <LoaderCircle className="h-4 w-4 animate-spin" />
-              ) : (
-                <FolderPlus className="h-4 w-4" />
-              )}
-              {isCreatingGroup ? "创建中..." : "创建分组"}
-            </ActionButton>
-          </Surface>
-
-          <Surface as="section" radius="xl" padding="md">
-            <div className="mb-5">
-              <div className="text-sm text-theme-muted">把基金放进分组</div>
-              <div className="mt-1 text-2xl font-bold text-theme-primary">
-                分组管理
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              <div className={cn("relative", isGroupMenuOpen && "z-[80]")}>
-                <button
-                  ref={groupMenuButtonRef}
-                  type="button"
-                  onClick={() => {
-                    if (watchlistGroups.length === 0) return;
-                    setIsGroupMenuOpen((open) => !open);
-                  }}
-                  disabled={watchlistGroups.length === 0}
-                  className={cn(
-                    "watchlist-select-shell group relative block w-full overflow-hidden rounded-xl border border-[var(--input-border)] px-4 py-3 text-left transition-all duration-200",
-                    "hover:border-accent/35 hover:bg-[var(--input-bg)] focus:outline-none focus-visible:border-accent/55 focus-visible:bg-[var(--input-bg)] focus-visible:shadow-none",
-                    "disabled:cursor-not-allowed disabled:opacity-70",
-                    isGroupMenuOpen &&
-                      "border-accent/55 bg-[var(--input-bg)] shadow-none",
-                  )}
-                  aria-haspopup="listbox"
-                  aria-expanded={isGroupMenuOpen}
-                >
-                  <span className="holding-picker-shine" />
-                  <span className="relative z-10 block text-xs font-medium tracking-[0.18em] text-theme-muted">
-                    目标分组
-                  </span>
-                  <div className="relative z-10 mt-3 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div
-                        className={cn(
-                          "truncate text-sm font-medium",
-                          selectedGroup
-                            ? "text-theme-primary"
-                            : "text-theme-secondary",
-                        )}
-                      >
-                        {watchlistGroups.length === 0
-                          ? "暂无可用分组"
-                          : selectedGroupLabel}
-                      </div>
-                      <div className="mt-1 text-xs text-theme-muted">
-                        {watchlistGroups.length === 0
-                          ? "先在左侧创建分组，再把基金加入进去"
-                          : selectedGroup
-                            ? `当前分组共 ${selectedGroup.funds.length} 只基金`
-                            : "先选择分组，再把搜索结果加入进去"}
-                      </div>
-                    </div>
-                    <ChevronDown
-                      className={cn(
-                        "h-4 w-4 shrink-0 text-accent transition-all duration-300",
-                        isGroupMenuOpen
-                          ? "rotate-180"
-                          : "group-hover:translate-y-0.5",
-                      )}
-                    />
-                  </div>
-                </button>
-
-                <FloatingListbox
-                  open={isGroupMenuOpen}
-                  triggerRef={groupMenuButtonRef}
-                  ariaLabel="目标分组"
-                  withBackdrop
-                  onClose={() => setIsGroupMenuOpen(false)}
-                  gap={12}
-                  maxHeight={288}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedGroupID("");
-                      setIsGroupMenuOpen(false);
-                    }}
-                    className={cn(
-                      "relative z-10 flex w-full items-start justify-between gap-3 rounded-[18px] px-4 py-3 text-left transition-colors",
-                      !selectedGroup
-                        ? "bg-accent/14 text-theme-primary"
-                        : "text-theme-secondary hover:bg-[var(--input-bg)] hover:text-theme-primary",
-                    )}
-                    role="option"
-                    aria-selected={!selectedGroup}
-                  >
-                    <div>
-                      <div className="text-sm font-medium">暂不选择分组</div>
-                      <div className="mt-1 text-xs text-theme-muted">
-                        搜索结果暂不加入分组
-                      </div>
-                    </div>
-                    {!selectedGroup && (
-                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-                    )}
-                  </button>
-
-                  {watchlistGroups.map((group) => {
-                    const active = group.id === selectedGroupID;
-                    return (
-                      <button
-                        key={group.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedGroupID(group.id);
-                          setIsGroupMenuOpen(false);
-                        }}
-                        className={cn(
-                          "relative z-10 flex w-full items-start justify-between gap-3 rounded-[18px] px-4 py-3 text-left transition-colors",
-                          active
-                            ? "bg-accent/14 text-theme-primary"
-                            : "text-theme-secondary hover:bg-[var(--input-bg)] hover:text-theme-primary",
-                        )}
-                        role="option"
-                        aria-selected={active}
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-medium">
-                            {group.name}
-                          </div>
-                          <div className="mt-1 text-xs text-theme-muted">
-                            {group.description || "暂无分组说明"} ·{" "}
-                            {group.funds.length} 只基金
-                          </div>
-                        </div>
-                        {active && (
-                          <Check className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </FloatingListbox>
-              </div>
-
-              <div className="relative">
-                <input
-                  ref={fundSearchInputRef}
-                  value={fundQuery}
-                  onChange={(event) => {
-                    setFundQuery(event.target.value);
-                    setIsFundSearchMenuOpen(true);
-                  }}
-                  onFocus={() => setIsFundSearchMenuOpen(true)}
-                  onBlur={() => {
-                    window.setTimeout(
-                      () => setIsFundSearchMenuOpen(false),
-                      120,
-                    );
-                  }}
-                  placeholder="搜索基金代码或名称"
-                  className="auth-input w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-theme-primary outline-none placeholder:text-theme-muted"
-                  role="combobox"
-                  aria-haspopup="listbox"
-                  aria-expanded={shouldShowFundSearchMenu}
-                  aria-controls="watchlist-fund-search-results"
-                  aria-autocomplete="list"
-                />
-
-                <FloatingListbox
-                  id="watchlist-fund-search-results"
-                  open={shouldShowFundSearchMenu}
-                  triggerRef={fundSearchInputRef}
-                  ariaLabel="基金搜索结果"
-                  maxHeight={320}
-                >
-                  {isFundSearchLoading ? (
-                    <div className="flex items-center gap-2 rounded-[18px] px-4 py-3 text-sm text-theme-secondary">
-                      <LoaderCircle className="h-4 w-4 animate-spin text-accent" />
-                      正在搜索基金…
-                    </div>
-                  ) : visibleFundResults.length > 0 ? (
-                    visibleFundResults.map((fund) => (
-                      <button
-                        key={fund.id}
-                        type="button"
-                        disabled={!selectedGroup}
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => {
-                          if (!selectedGroup) return;
-                          void addFundToGroup(selectedGroup.id, fund.id);
-                          setFundQuery("");
-                          setIsFundSearchMenuOpen(false);
-                        }}
-                        className={cn(
-                          "relative z-10 flex w-full items-center justify-between gap-3 rounded-[18px] px-4 py-3 text-left transition-colors",
-                          selectedGroup
-                            ? "text-theme-secondary hover:bg-[var(--input-bg)] hover:text-theme-primary"
-                            : "cursor-not-allowed text-theme-muted opacity-70",
-                        )}
-                        role="option"
-                        aria-selected={false}
-                      >
-                        <div className="min-w-0">
-                          <div className="truncate text-sm font-medium text-theme-primary">
-                            {fund.name}
-                          </div>
-                          <div className="mt-1 text-xs text-theme-muted">
-                            {fund.id}
-                            {selectedGroup
-                              ? ` · 加入 ${selectedGroup.name}`
-                              : " · 请先选择目标分组"}
-                          </div>
-                        </div>
-                        <Plus
-                          className={cn(
-                            "h-4 w-4 shrink-0",
-                            selectedGroup
-                              ? "text-accent"
-                              : "text-theme-muted",
-                          )}
-                        />
-                      </button>
-                    ))
-                  ) : (
-                    <div className="rounded-[18px] px-4 py-3 text-sm text-theme-secondary">
-                      暂无匹配基金，请尝试基金代码或更完整名称。
-                    </div>
-                  )}
-                </FloatingListbox>
-              </div>
-            </div>
-          </Surface>
-        </div>
-
-        <div className="space-y-6">
-          {watchlistGroups.length === 0 ? (
+    <AccountAreaShell title="我的自选" description={description}>
+      {loading ? (
+        <Surface padding="none" className="h-56 animate-pulse"><span className="sr-only">正在加载自选分组</span></Surface>
+      ) : !user ? (
+        <EmptyState
+          icon={<Layers3 className="h-9 w-9" />} title="登录后可查看我的自选"
+          action={<div className="flex flex-wrap justify-center gap-3">
+            <ActionButton href="/auth/login?returnTo=%2Fwatchlist" variant="subtle">去登录</ActionButton>
+            <ActionButton href="/auth/register?returnTo=%2Fwatchlist" variant="primary">去注册</ActionButton>
+          </div>}
+        />
+      ) : (
+        <>
+          {groupsError && <StatusBanner className="mb-4" tone="warning" action={<ActionButton size="sm" onClick={() => void retryGroups()}>重试</ActionButton>}>
+            {empty ? '无法读取自选分组。' : '分组更新失败，当前为上次读取的列表。'}
+          </StatusBanner>}
+          {empty ? !groupsError && (
             <EmptyState
-              icon={<Layers3 className="h-10 w-10" />}
-              title="还没有自选分组"
-              description="创建一个分组，再把常看的基金加入其中。修改会自动保存。"
+              icon={<Layers3 className="h-9 w-9" />} title="还没有自选分组" description="先创建分组，再添加想跟踪的基金。"
+              action={<div className="flex flex-wrap justify-center gap-2">
+                <ActionButton variant="primary" onClick={() => setAction({ type: 'create' })}><FolderPlus className="h-4 w-4" />新建分组</ActionButton>
+                <ActionButton onClick={() => setAction({ type: 'demo' })}>快速开始（示例）</ActionButton>
+              </div>}
             />
           ) : (
-            <>
-              <Surface as="section" radius="xl" padding="md">
-                <div className="grid gap-4 xl:grid-cols-[1fr_auto] xl:items-end">
-                  <div className="space-y-3">
-                    <div className="text-sm font-medium text-theme-muted">筛选分组</div>
-                    <div className="relative">
-                      <FileSearch className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-theme-muted" />
-                      <input
-                        value={groupSearchQuery}
-                        onChange={(event) => setGroupSearchQuery(event.target.value)}
-                        placeholder="搜索分组名称"
-                        className="auth-input w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] py-3 pl-11 pr-4 text-theme-primary outline-none placeholder:text-theme-muted"
-                      />
-                    </div>
-                    <div className="text-sm text-theme-secondary">
-                      {filteredGroups.length} / {watchlistGroups.length} 个分组
-                    </div>
-                    {!reorderEnabled && watchlistGroups.length > 1 && (
-                      <div className="text-sm text-theme-muted">清空筛选并切回全部分组后可拖拽排序。</div>
-                    )}
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="text-sm font-medium text-theme-muted">显示范围</div>
-                    <div className="flex rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] p-1">
-                      {(
-                        [
-                          { id: "all", label: "全部分组", icon: Layers3 },
-                          { id: "focused", label: "当前分组", icon: Check },
-                        ] as const
-                      ).map((option) => {
-                        const Icon = option.icon;
-                        const active = groupViewMode === option.id;
-                        return (
-                          <button
-                            key={option.id}
-                            type="button"
-                            onClick={() => handleChangeGroupViewMode(option.id)}
-                            aria-pressed={active}
-                            className={cn(
-                              "flex items-center gap-2 rounded-xl px-3 py-2 text-sm transition-colors",
-                              active
-                                ? "bg-[var(--accent-primary)]/12 font-semibold text-theme-primary"
-                                : "text-theme-secondary hover:text-theme-primary",
-                            )}
-                          >
-                            <Icon className="h-4 w-4" />
-                            {option.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+            <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[15.5rem_minmax(0,1fr)] lg:gap-6 xl:grid-cols-[17rem_minmax(0,1fr)]">
+              <Surface as="aside" padding="none" className={cn(
+                'min-w-0 space-y-2 p-2.5 lg:sticky lg:space-y-3 lg:overflow-y-auto lg:p-4',
+                'lg:top-[var(--account-shell-anchor-offset,112px)] lg:max-h-[calc(100dvh-var(--account-shell-anchor-offset,112px)-1rem)]',
+              )}>
+                <div className="grid grid-cols-2 gap-2">
+                  <ActionButton size="sm" onClick={() => setAction({ type: 'create' })} disabled={!!pendingOrder}><FolderPlus className="h-4 w-4" />新建分组</ActionButton>
+                  <ActionButton size="sm" variant="primary" onClick={() => setAction({ type: 'add', group: focused ?? groups[0] })}><Plus className="h-4 w-4" />添加基金</ActionButton>
+                </div>
+                <div className="flex min-w-0 gap-2 lg:flex-col">
+                  <label className="relative min-w-0 flex-1">
+                    <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-theme-secondary" />
+                    <input type="search" aria-label="筛选分组" placeholder="搜索分组" value={query} onChange={event => setQuery(event.target.value)} className={cn(fieldClass, 'pl-9 pr-1')} />
+                  </label>
+                  <div role="group" aria-label="显示范围" className="flex shrink-0 rounded-lg bg-[var(--input-bg)] p-0.5">
+                    {[false, true].map(only => {
+                      const active = single === only
+                      const label = only ? '当前' : '全部'
+                      return <button key={label} type="button" aria-label={`${label}分组`} aria-pressed={active}
+                        onClick={() => showOnlyCurrent(only)}
+                        className={cn('min-h-11 min-w-14 flex-1 rounded-md px-2 text-sm sm:px-3', active ? 'bg-accent-soft font-semibold text-accent' : 'text-theme-secondary hover:text-theme-primary')}>
+                        {label}<span className="hidden sm:inline">分组</span>
+                      </button>
+                    })}
                   </div>
                 </div>
-
-                {focusedGroup && (
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--accent-primary)]/25 bg-[var(--accent-primary)]/8 px-4 py-3">
-                    <div className="flex items-center gap-2 text-sm text-theme-secondary">
-                      <span>正在浏览</span>
-                      <strong className="text-theme-primary">{focusedGroup.name}</strong>
-                    </div>
-                    <span className="text-sm text-theme-muted">
-                      {groupViewMode === "focused" ? "仅显示此分组" : "已在全部分组中定位"}
-                    </span>
-                  </div>
-                )}
-
-                <div className="mt-5">
-                  <div className="mb-3 text-sm text-theme-muted">分组导航</div>
-                  {filteredGroups.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-[var(--card-border)] px-4 py-6 text-sm text-theme-secondary">
-                      没有匹配的分组，试试别的关键词。
-                    </div>
-                  ) : (
-                    <div className="flex gap-2 overflow-x-auto pb-2">
-                      {filteredGroups.map((group) => {
-                        const active = group.id === focusedGroupId;
-                        return (
-                          <button
-                            key={group.id}
-                            type="button"
-                            onClick={() => handleFocusGroup(group.id)}
-                            className={cn(
-                              "group relative shrink-0 overflow-hidden rounded-full border px-3 py-2 text-xs transition-all duration-200",
-                              "hover:-translate-y-0.5 hover:shadow-none active:scale-[0.97]",
-                              active
-                                ? "border-accent/50 bg-accent/15 text-theme-primary shadow-none"
-                                : "border-[var(--input-border)] bg-[var(--input-bg)] text-theme-secondary hover:border-accent/35 hover:text-theme-primary",
-                              animatingNavGroupId === group.id &&
-                                "action-button-pop",
-                            )}
-                          >
-                            <span className="action-button-shine" />
-                            <span className="relative z-10 inline-flex items-center gap-1.5">
-                              {active && (
-                                <span className="h-1.5 w-1.5 rounded-full bg-accent-soft shadow-none" />
-                              )}
-                              {group.name}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
+                <nav aria-label="分组导航" className="flex min-w-0 gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
+                  {filtered.map(group => {
+                    const active = group.id === focused?.id
+                    return (
+                      <button type="button" key={group.id} onClick={() => locate(group.id)} aria-current={active ? 'location' : undefined}
+                        title={group.name} className={cn('flex min-h-11 max-w-full shrink-0 items-center gap-2 rounded-lg border px-3 text-left text-sm focus-visible:-outline-offset-2 lg:w-full',
+                          active ? 'border-accent/40 bg-accent-soft font-semibold text-theme-primary' : 'border-transparent text-theme-secondary hover:bg-[var(--surface-subtle)] hover:text-theme-primary')}>
+                        <GroupDot accent={group.accent} />
+                        <span className="truncate">{group.name}</span>
+                        <span className={cn('ml-auto pl-1 text-xs tabular-nums', active ? 'text-accent' : 'text-theme-secondary')}>{group.funds.length}</span>
+                      </button>
+                    )
+                  })}
+                </nav>
+                {filter && <p role="status" className="px-1 text-xs text-theme-secondary">匹配 {filtered.length} / {groups.length} 个分组</p>}
               </Surface>
 
-              {visibleGroups.length === 0 ? (
-                <EmptyState
-                  icon={<Layers3 className="h-10 w-10" />}
-                  title="当前没有可展示的分组"
-                  description="请检查搜索关键词，或切回“全部分组”模式查看完整列表。"
-                />
-              ) : (
-                visibleGroups.map((group) => {
-                  const isCollapsed = collapsedGroupIds.has(group.id);
-                  const isFocused = group.id === focusedGroupId;
-                  const isDragging = draggingGroupId === group.id;
-                  const isDragOver =
-                    dragOverGroupId === group.id &&
-                    draggingGroupId !== group.id;
+              <div className="min-w-0 space-y-6">
+                {orderError && <StatusBanner tone="warning"><span role="alert">{orderError}</span></StatusBanner>}
+                {!visible.length && <EmptyState title="没有匹配的分组" action={<ActionButton onClick={() => setQuery('')}>清空筛选</ActionButton>} />}
+                {visible.map(group => {
+                  const closed = collapsed.has(group.id)
+                  const active = group.id === focused?.id
                   return (
-                    <section
-                      key={group.id}
-                      ref={(node) => {
-                        groupSectionRefs.current[group.id] = node;
+                    <section key={group.id} id={`watchlist-group-${group.id}`} tabIndex={-1} aria-labelledby={`group-name-${group.id}`}
+                      style={{ scrollMarginTop: anchorOffset }}
+                      className={cn('min-w-0 rounded-xl', draggingId === group.id && 'opacity-60', dropId === group.id && 'ring-2 ring-accent')}
+                      onDragOver={event => {
+                        if (!draggingId || !canReorder) return
+                        event.preventDefault()
+                        event.dataTransfer.dropEffect = 'move'
+                        setDropId(draggingId === group.id ? '' : group.id)
                       }}
-                      onDragOver={(event) =>
-                        handleGroupDragOver(event, group.id)
-                      }
-                      onDrop={() => void handleGroupDrop(group.id)}
-                      onDragEnd={() => {
-                        setDraggingGroupId(null);
-                        setDragOverGroupId(null);
-                      }}
-                      id={`watchlist-group-${group.id}`}
-                      style={{
-                        scrollMarginTop:
-                          "var(--account-shell-anchor-offset, 112px)",
-                      }}
-                      className={cn(
-                        "rounded-xl border border-[var(--card-border)] p-6 glass transition-all duration-200",
-                        isDragging &&
-                          "scale-[0.99] border-accent/35 shadow-none opacity-80",
-                        isDragOver &&
-                          "border-accent/40 shadow-none",
-                      )}
-                    >
-                      <div
-                        className={`mb-6 rounded-xl bg-[var(--accent-soft)] ${watchlistAccentToClass(group.accent)} p-5`}
-                      >
-                        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              {reorderEnabled && (
-                                <button
-                                  type="button"
-                                  draggable
-                                  onDragStart={(event) =>
-                                    handleGroupDragStart(event, group.id)
-                                  }
-                                  onDragEnd={() => {
-                                    setDraggingGroupId(null);
-                                    setDragOverGroupId(null);
-                                  }}
-                                  className={cn(
-                                    "group/drag inline-flex cursor-grab select-none items-center gap-1 rounded-full border border-[var(--input-border)] bg-[var(--input-bg)]/70 px-2 py-1 text-[11px] text-theme-muted transition-all duration-200 active:cursor-grabbing",
-                                    "hover:border-accent/35 hover:bg-accent/10 hover:text-theme-primary",
-                                    isDragging &&
-                                      "border-accent/45 bg-accent/14 text-theme-primary action-button-pop",
-                                  )}
-                                  aria-label={`拖拽调整 ${group.name} 的排序`}
-                                  title="拖拽调整排序"
-                                >
-                                  <GripVertical className="h-3.5 w-3.5 transition-transform duration-200 group-hover/drag:scale-110" />
-                                  拖拽排序
-                                </button>
-                              )}
-                              <div className="text-2xl font-semibold text-theme-primary">
-                                {group.name}
-                              </div>
-                              {isFocused && (
-                                <span className="rounded-full border border-accent/35 bg-accent/10 px-2 py-1 text-[11px] tracking-[0.18em] text-accent">
-                                  当前分组
-                                </span>
-                              )}
-                              <span
-                                className={cn(
-                                  "rounded-full border px-2 py-1 text-[11px]",
-                                  watchlistAccentBadgeClass(group.accent),
-                                )}
-                              >
-                                {watchlistAccentLabel(group.accent)}
-                              </span>
-                            </div>
-                            <p className="mt-2 max-w-2xl text-sm leading-6 text-theme-secondary">
-                              {group.description || "暂无分组说明"}
-                            </p>
-                            <div className="mt-3 text-xs text-theme-muted">
-                              共 {group.funds.length} 只基金
-                            </div>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-3">
-                            <button
-                              type="button"
-                              draggable={false}
-                              onMouseDown={(event) => event.stopPropagation()}
-                              onDragStart={(event) => event.preventDefault()}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                openGroupEditor(group);
-                              }}
-                              disabled={
-                                deletingGroupID !== null ||
-                                savingGroupId === group.id
-                              }
-                              className={cn(
-                                "group relative inline-flex items-center gap-2 overflow-hidden rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-2 text-sm text-theme-secondary transition-all duration-200",
-                                "hover:-translate-y-0.5 hover:border-accent/35 hover:text-theme-primary hover:shadow-none active:scale-[0.985]",
-                                "disabled:cursor-not-allowed disabled:opacity-70",
-                                animatingEditGroupId === group.id &&
-                                  "action-button-pop border-accent/40 bg-accent/12 text-theme-primary",
-                              )}
-                            >
-                              <span className="action-button-shine" />
-                              <PencilLine className="relative z-10 h-4 w-4 transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110" />
-                              <span className="relative z-10">编辑分组</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => toggleGroupCollapse(group.id)}
-                              className={cn(
-                                "group relative inline-flex items-center gap-2 overflow-hidden rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-2 text-sm text-theme-secondary transition-all duration-200",
-                                "hover:-translate-y-0.5 hover:border-accent/35 hover:text-theme-primary hover:shadow-none active:scale-[0.985]",
-                                animatingCollapseGroupId === group.id &&
-                                  "action-button-pop border-accent/40 bg-accent/12 text-theme-primary",
-                              )}
-                            >
-                              <span className="action-button-shine" />
-                              <ChevronDown
-                                className={cn(
-                                  "relative z-10 h-4 w-4 transition-transform duration-300",
-                                  isCollapsed ? "rotate-0" : "rotate-180",
-                                  animatingCollapseGroupId === group.id &&
-                                    "scale-110",
-                                )}
-                              />
-                              <span className="relative z-10">
-                                {isCollapsed ? "展开分组" : "收起分组"}
-                              </span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => void handleDeleteGroup(group.id)}
-                              disabled={
-                                deletingGroupID !== null ||
-                                savingGroupId === group.id
-                              }
-                              className={cn(
-                                "group relative inline-flex items-center gap-2 overflow-hidden rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-2 text-sm text-theme-secondary transition-all duration-200",
-                                "hover:-translate-y-0.5 hover:border-danger/40 hover:bg-danger/12 hover:text-danger active:scale-[0.985]",
-                                "disabled:cursor-not-allowed disabled:opacity-80",
-                                deletingGroupID === group.id &&
-                                  "danger-button-pop border-danger/45 bg-danger/14 text-down",
-                              )}
-                            >
-                              <span className="action-button-shine" />
-                              {deletingGroupID === group.id ? (
-                                <LoaderCircle className="relative z-10 h-4 w-4 animate-spin" />
-                              ) : (
-                                <Trash2 className="relative z-10 h-4 w-4 transition-transform duration-300 group-hover:-rotate-12 group-hover:scale-110" />
-                              )}
-                              <span className="relative z-10">
-                                {deletingGroupID === group.id
-                                  ? "删除中..."
-                                  : "删除分组"}
-                              </span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-
-                      {isCollapsed ? (
-                        <div className="rounded-xl border border-dashed border-[var(--card-border)] px-5 py-6 text-center text-sm text-theme-secondary">
-                          当前分组已折叠，展开后可查看分组内基金。
-                        </div>
-                      ) : group.funds.length === 0 ? (
-                        <div className="rounded-xl border border-dashed border-[var(--card-border)] px-5 py-10 text-center text-sm text-theme-secondary">
-                          这个分组还没有基金，可从上方搜索结果加入。
-                        </div>
-                      ) : (
-                        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-                          {group.funds.map((item, index) => (
-                            <ScrollReveal
-                              key={`${group.id}:${item.fund_id}`}
-                              delay={Math.min(index * 70, 280)}
-                              className="h-full"
-                            >
-                              <WatchlistFundCard
-                                fundId={item.fund_id}
-                                onRemove={() =>
-                                  void removeFundFromGroup(
-                                    group.id,
-                                    item.fund_id,
-                                  )
-                                }
-                              />
-                            </ScrollReveal>
-                          ))}
-                        </div>
-                      )}
-                    </section>
-                  );
-                })
-              )}
-            </>
-          )}
-        </div>
-
-        {editingGroupId && (
-          <>
-            <div
-              className="watchlist-editor-backdrop fixed inset-0 z-[70] bg-overlay/62 backdrop-blur-sm"
-              onClick={closeGroupEditor}
-            />
-            <div className="pointer-events-none fixed inset-0 z-[71] flex items-center justify-center px-4 py-6">
-              <div className="watchlist-editor-panel pointer-events-auto w-full max-w-2xl rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)]/95 p-6 shadow-none backdrop-blur-xl">
-                <div className="mb-6 flex items-start justify-between gap-4">
-                  <div>
-                    <div className="text-xs tracking-[0.24em] text-accent">
-                      编辑分组
-                    </div>
-                    <div className="mt-2 text-2xl font-bold text-theme-primary">
-                      修改分组信息
-                    </div>
-                    <div className="mt-2 text-sm leading-6 text-theme-secondary">
-                      修改分组名称、说明和颜色标识，保存后立即生效。
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={closeGroupEditor}
-                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] text-theme-secondary transition-all duration-200 hover:border-accent/35 hover:text-theme-primary"
-                    aria-label="关闭编辑分组弹窗"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-
-                <div className="space-y-5">
-                  <label className="block">
-                    <div className="mb-2 text-sm text-theme-secondary">
-                      分组名称
-                    </div>
-                    <input
-                      value={editingGroupName}
-                      onChange={(event) =>
-                        setEditingGroupName(event.target.value)
-                      }
-                      placeholder="例如：核心观察"
-                      className="auth-input w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-base font-semibold text-theme-primary outline-none placeholder:text-theme-muted"
-                    />
-                  </label>
-
-                  <label className="block">
-                    <div className="mb-2 text-sm text-theme-secondary">
-                      分组说明（可选）
-                    </div>
-                    <textarea
-                      value={editingGroupDescription}
-                      onChange={(event) =>
-                        setEditingGroupDescription(event.target.value)
-                      }
-                      rows={4}
-                      placeholder="例如：长期观察、行业主题"
-                      className="auth-input w-full resize-y rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-4 py-3 text-sm leading-6 text-theme-primary outline-none placeholder:text-theme-muted"
-                    />
-                  </label>
-
-                  <div>
-                    <div className="mb-3 flex items-center gap-2 text-sm text-theme-secondary">
-                      <Palette className="h-4 w-4 text-accent" />
-                      分组颜色
-                    </div>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      {GROUP_ACCENT_OPTIONS.map((option) => {
-                        const active = editingGroupAccent === option.value;
-                        return (
-                          <button
-                            key={option.value}
-                            type="button"
-                            onClick={() => setEditingGroupAccent(option.value)}
-                            className={cn(
-                              "group rounded-[22px] border px-4 py-4 text-left transition-all duration-200",
-                              active
-                                ? `${option.shell} shadow-none`
-                                : "border-[var(--input-border)] bg-[var(--input-bg)]/70 text-theme-secondary hover:border-accent/35 hover:text-theme-primary",
-                            )}
-                          >
-                            <div className="flex items-center justify-between gap-3">
-                              <div className="flex items-center gap-3">
-                                <span
-                                  className={cn(
-                                    "h-3 w-3 rounded-full shadow-none",
-                                    option.dot,
-                                  )}
-                                />
-                                <span className="text-sm font-medium">
-                                  {option.label}
-                                </span>
-                              </div>
-                              {active && (
-                                <Check className="h-4 w-4 text-theme-primary" />
-                              )}
-                            </div>
+                      onDrop={event => dropGroup(event, group.id)}>
+                      <div className={cn('flex items-center gap-0.5 border-b pb-1 sm:gap-2', active ? 'border-accent/45' : 'border-[var(--card-border)]')}>
+                        {canReorder && <button type="button" draggable={!pendingOrder} disabled={!!pendingOrder}
+                          aria-label={`拖拽调整 ${group.name} 的排序`} title="拖拽排序，或点击选择位置"
+                          onDragStart={event => {
+                            event.dataTransfer.effectAllowed = 'move'
+                            event.dataTransfer.setData('text/plain', group.id)
+                            setDraggingId(group.id)
+                          }} onDragEnd={endDrag} onClick={() => setAction({ type: 'move', group })}
+                          className="inline-flex h-11 w-11 shrink-0 cursor-grab items-center justify-center rounded-lg text-theme-secondary hover:bg-[var(--input-bg)] hover:text-theme-primary active:cursor-grabbing">
+                          <GripVertical className="h-5 w-5" />
+                        </button>}
+                        <h2 id={`group-name-${group.id}`} aria-label={group.name} className="min-w-0 flex-1 text-base font-semibold text-theme-primary sm:text-lg">
+                          <button type="button" className="flex min-h-11 w-full items-center gap-2 rounded-lg text-left" aria-expanded={!closed}
+                            aria-label={`${closed ? '展开分组' : '收起分组'} ${group.name}`} onClick={() => toggleGroup(group.id)}>
+                            <GroupDot accent={group.accent} />
+                            <span className="min-w-0 [overflow-wrap:anywhere]">{group.name}</span>
+                            <span className="shrink-0 text-sm font-normal text-theme-secondary tabular-nums">{group.funds.length} 只</span>
+                            <ChevronDown className={cn('h-4 w-4 shrink-0 text-theme-secondary', closed && '-rotate-90')} />
                           </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-6 flex flex-wrap justify-end gap-3">
-                  <button
-                    type="button"
-                    onClick={closeGroupEditor}
-                    disabled={savingGroupId !== null}
-                    className="inline-flex items-center gap-2 rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-5 py-3 text-sm text-theme-secondary transition-all duration-200 hover:border-accent/35 hover:text-theme-primary disabled:cursor-not-allowed disabled:opacity-70"
-                  >
-                    取消
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const currentGroup = orderedWatchlistGroups.find(
-                        (group) => group.id === editingGroupId,
-                      );
-                      if (currentGroup) {
-                        void handleUpdateGroup(currentGroup);
-                      }
-                    }}
-                    disabled={savingGroupId !== null}
-                    className={cn(
-                      "group relative inline-flex items-center gap-2 overflow-hidden rounded-xl bg-[var(--accent-soft)]    px-5 py-3 text-sm font-medium text-theme-primary transition-all duration-200",
-                      "hover:-translate-y-0.5 hover:shadow-none active:scale-[0.985]",
-                      "disabled:cursor-not-allowed disabled:opacity-80",
-                      savingGroupId !== null && "action-button-pop",
-                    )}
-                  >
-                    <span className="action-button-shine" />
-                    {savingGroupId !== null ? (
-                      <LoaderCircle className="relative z-10 h-4 w-4 animate-spin" />
-                    ) : (
-                      <Check className="relative z-10 h-4 w-4 transition-transform duration-300 group-hover:scale-110" />
-                    )}
-                    <span className="relative z-10">
-                      {savingGroupId !== null ? "保存中..." : "保存修改"}
-                    </span>
-                  </button>
-                </div>
+                        </h2>
+                        {group.funds.length > 0 && (
+                          <ActionButton size="sm" variant="ghost" aria-label={`添加基金到 ${group.name}`} title="添加基金"
+                            className="w-11 shrink-0 px-0" onClick={() => setAction({ type: 'add', group })}>
+                            <Plus className="h-5 w-5" />
+                          </ActionButton>
+                        )}
+                        <ActionButton size="sm" variant="ghost" aria-label={`编辑分组 ${group.name}`} title="编辑或删除分组" disabled={!!pendingOrder}
+                          className="w-11 shrink-0 px-0 sm:w-auto sm:px-3" onClick={() => setAction({ type: 'edit', group })}>
+                          <PencilLine className="h-4 w-4" /><span className="hidden sm:inline">编辑分组</span>
+                        </ActionButton>
+                      </div>
+                      {!closed && <>
+                        {group.description && <p className="mt-2 text-sm leading-6 text-theme-secondary [overflow-wrap:anywhere]">{group.description}</p>}
+                        {group.funds.length ? (
+                          <div className="mt-3 grid min-w-0 gap-3 md:grid-cols-2 min-[1360px]:grid-cols-3">
+                            {group.funds.map(item => <WatchlistFundCard key={item.fund_id} fundId={item.fund_id} savedName={item.fund?.name}
+                              onRemove={() => portfolio.removeFundFromGroup(group.id, item.fund_id)} />)}
+                          </div>
+                        ) : (
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-[var(--card-border)] px-4 py-3 text-sm text-theme-secondary">
+                            还没有基金<ActionButton size="sm" onClick={() => setAction({ type: 'add', group })}><Plus className="h-4 w-4" />添加基金</ActionButton>
+                          </div>
+                        )}
+                      </>}
+                    </section>
+                  )
+                })}
               </div>
             </div>
-          </>
-        )}
-      </ScrollRevealStack>
+          )}
+          {action && (
+            <GroupDialog
+              action={action}
+              portfolio={portfolio}
+              moveGroup={moveGroup}
+              close={() => setAction(null)}
+              onCreated={() => { setQuery(''); setSingle(false); setFocusedId('') }}
+              onAdded={showAddedFund}
+            />
+          )}
+        </>
+      )}
     </AccountAreaShell>
-  );
+  )
+}
+
+function GroupDialog({ action, portfolio, close, onCreated, onAdded, moveGroup }: {
+  action: GroupAction
+  portfolio: Portfolio
+  close: () => void
+  onCreated: () => void
+  onAdded: (id: string) => void
+  moveGroup: (id: string, target: string) => Promise<void>
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const group = 'group' in action ? action.group : undefined
+  const [name, setName] = useState(group?.name ?? '')
+  const [description, setDescription] = useState(group?.description ?? '')
+  const [accent, setAccent] = useState(group?.accent || 'cyan')
+  const [targetId, setTargetId] = useState(group?.id ?? '')
+  const [query, setQuery] = useState('')
+  const [deleting, setDeleting] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const { results, isQueryReady, isLoading, isError } = useFundSearch(query)
+  const target = portfolio.watchlistGroups.find(item => item.id === targetId)
+  const title = deleting ? '删除分组' : {
+    create: '新建分组', edit: '编辑分组', add: '添加基金', move: '调整分组顺序', demo: '快速开始（示例）',
+  }[action.type]
+
+  useLayoutEffect(() => {
+    const node = dialog.current
+    node?.showModal()
+    node?.querySelector<HTMLInputElement>('input')?.focus()
+    return () => node?.close()
+  }, [])
+
+  async function submit(fundId?: string) {
+    if (pending) return
+    setPending(true)
+    setError('')
+    try {
+      switch (action.type) {
+        case 'create':
+          await portfolio.createGroup(name.trim(), description.trim())
+          onCreated()
+          break
+        case 'edit':
+          if (deleting) await portfolio.deleteGroup(action.group.id)
+          else await portfolio.updateGroup(action.group.id, name.trim(), description.trim(), accent)
+          break
+        case 'move':
+          await moveGroup(action.group.id, targetId)
+          break
+        case 'add':
+          if (!target || !fundId) return
+          await portfolio.addFundToGroup(target.id, fundId)
+          onAdded(target.id)
+          break
+        case 'demo':
+          await portfolio.seedWatchlist()
+          onCreated()
+          break
+      }
+      close()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '操作未完成，请稍后重试。')
+    } finally {
+      setPending(false)
+    }
+  }
+
+  function cancel() {
+    if (pending) return
+    if (deleting) {
+      setDeleting(false)
+      setError('')
+    } else close()
+  }
+
+  const editing = action.type === 'edit' || action.type === 'create'
+  return (
+    <dialog ref={dialog} aria-labelledby="watchlist-dialog-title" aria-busy={pending}
+      className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto overscroll-contain rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)] p-4 text-theme-primary backdrop:bg-overlay/70 sm:p-6"
+      onCancel={event => { event.preventDefault(); cancel() }}>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 id="watchlist-dialog-title" className="text-xl font-semibold">{title}</h2>
+        <ActionButton type="button" variant="ghost" className="w-11 px-0" aria-label="关闭弹窗" disabled={pending} onClick={close}><X className="h-5 w-5" /></ActionButton>
+      </div>
+      <form onSubmit={event => { event.preventDefault(); if (action.type !== 'add') void submit() }}>
+        <fieldset className="min-w-0 space-y-4 text-sm text-theme-secondary" disabled={pending}>
+          {action.type === 'add' ? (
+            <>
+              <label className="block">目标分组
+                <select className={cn(fieldClass, 'mt-2')} value={targetId} onChange={event => setTargetId(event.target.value)}>
+                  <option value="">暂不选择分组</option>
+                  {portfolio.watchlistGroups.map(item => <option key={item.id} value={item.id}>{item.name} · {item.funds.length} 只</option>)}
+                </select>
+              </label>
+              <label className="block">搜索基金
+                <input type="search" placeholder="搜索基金代码或名称" className={cn(fieldClass, 'mt-2')} value={query} onChange={event => setQuery(event.target.value)} />
+              </label>
+              {pending && <p role="status">正在添加基金…</p>}
+              {isQueryReady && <div role="region" aria-label="基金搜索结果" className="divide-y divide-[var(--card-border)]">
+                {isLoading ? <p role="status">正在搜索基金…</p> : isError ? <p role="alert" className="text-warning">搜索失败，请稍后重试。</p>
+                  : !results.length ? <p role="status">暂无匹配基金。</p> : results.slice(0, 5).map(fund => {
+                    const added = target?.funds.some(entry => entry.fund_id === fund.id)
+                    return <button key={fund.id} type="button" disabled={!target || added} onClick={() => void submit(fund.id)}
+                      className="flex min-h-14 w-full items-center justify-between gap-3 px-2 py-3 text-left enabled:hover:bg-[var(--input-bg)]">
+                      <span className="min-w-0 [overflow-wrap:anywhere]"><span className="block font-medium text-theme-primary">{fund.name}</span><span className="font-mono text-xs">{fund.id}</span></span>
+                      <span className={cn('shrink-0', target && !added && 'font-medium text-accent')}>{!target ? '请先选组' : added ? '已添加' : '加入分组'}</span>
+                    </button>
+                  })}
+              </div>}
+            </>
+          ) : action.type === 'move' ? (
+            <label className="block [overflow-wrap:anywhere]">将「{action.group.name}」移至
+              <select className={cn(fieldClass, 'mt-2')} value={targetId} onChange={event => setTargetId(event.target.value)}>
+                {portfolio.watchlistGroups.map((item, index) => <option key={item.id} value={item.id}>第 {index + 1} 位 · {item.name}</option>)}
+              </select>
+            </label>
+          ) : action.type === 'demo' ? (
+            <p className="leading-6">将创建 2 个示例分组并添加 3 只基金。示例会保存到自选，不会写入持仓或交易记录。</p>
+          ) : deleting ? (
+            <p className="leading-6 [overflow-wrap:anywhere]">确认删除「{group?.name}」及其中的 {group?.funds.length} 条自选记录？删除后无法恢复。</p>
+          ) : (
+            <>
+              <label className="block">分组名称
+                <input required value={name} onChange={event => setName(event.target.value)} placeholder="例如：核心观察" className={cn(fieldClass, 'mt-2')} />
+              </label>
+              <label className="block">分组说明（可选）
+                <textarea rows={2} value={description} onChange={event => setDescription(event.target.value)} placeholder="例如：长期跟踪" className={cn(fieldClass, 'mt-2 resize-y')} />
+              </label>
+              {action.type === 'edit' && <fieldset>
+                <legend className="mb-2">分组颜色</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  {GROUP_ACCENT_OPTIONS.map(option => <button key={option.value} type="button" aria-pressed={accent === option.value} onClick={() => setAccent(option.value)}
+                    className={cn('flex min-h-11 items-center gap-2 rounded-lg border px-3', accent === option.value ? 'border-accent bg-accent-soft text-theme-primary' : 'border-[var(--input-border)]')}>
+                    <GroupDot accent={option.value} />{option.label}{accent === option.value && <Check className="ml-auto h-4 w-4 text-accent" />}
+                  </button>)}
+                </div>
+              </fieldset>}
+            </>
+          )}
+        </fieldset>
+        {error && <p role="alert" className="mt-4 text-sm text-warning [overflow-wrap:anywhere]">{error}</p>}
+        {action.type !== 'add' && <div className="mt-6 flex flex-wrap items-center justify-end gap-2">
+          {action.type === 'edit' && !deleting && <ActionButton type="button" variant="ghost" size="sm" className="mr-auto px-1 text-danger hover:text-danger" disabled={pending}
+            onClick={() => { setDeleting(true); setError('') }}><Trash2 className="h-4 w-4" />删除分组</ActionButton>}
+          <ActionButton type="button" size="sm" disabled={pending} onClick={cancel}>取消</ActionButton>
+          <ActionButton type="submit" variant={deleting ? 'secondary' : 'primary'} size="sm" className={deleting ? 'border-danger text-danger hover:border-danger hover:bg-danger-soft' : undefined}
+            disabled={pending || (editing && !deleting && !name.trim()) || (action.type === 'move' && targetId === group?.id)}>
+            {pending ? '处理中…' : deleting ? '确认删除' : action.type === 'demo' ? '写入示例数据' : action.type === 'create' ? '创建分组' : '保存修改'}
+          </ActionButton>
+        </div>}
+      </form>
+    </dialog>
+  )
 }

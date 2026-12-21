@@ -22,7 +22,8 @@ import { ActionButton } from '@/components/ui/action-button'
 import { Surface } from '@/components/ui/surface'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { EmptyState } from '@/components/ui/empty-state'
-import { BarChart3, TrendingUp, Clock, RefreshCw, Layers3, ArrowRight, MousePointer2 } from 'lucide-react'
+import { ValuationBasis } from '@/components/valuation-basis'
+import { RefreshCw, Layers3, ArrowRight, MousePointer2, BookOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 // 默认基金 ID
@@ -86,11 +87,8 @@ function HomeContent({
     }
 
     const url = new URL(window.location.href)
-    if (fundId === DEFAULT_FUND_ID) {
-      url.searchParams.delete('fund')
-    } else {
-      url.searchParams.set('fund', fundId)
-    }
+    // Explicitly choosing the default fund must still override the first watchlist entry.
+    url.searchParams.set('fund', fundId)
     window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
   }
 
@@ -171,21 +169,27 @@ function HomeContent({
     isHistorical,
     officialClose,
     isLoading: isTimeSeriesLoading,
+    isError: isTimeSeriesError,
     mutate: refreshTimeSeries,
   } = useTimeSeries(isCallAuction ? null : displayFundId)
   const {
     fund: holdingsFund,
     isLoading: isFundInfoLoading,
+    isError: isHoldingsError,
+    cacheStatus: holdingsCache,
+    mutate: refreshHoldings,
     holdings: resolvedHoldings,
     displayItems: holdingsDisplayItems,
     displayLevel: holdingsDisplayLevel,
     lookthroughAvailable,
   } = useFundHoldings(displayFundId)
 
+  const [manualRefresh, setManualRefresh] = useState(false)
   const { points: historyPoints, isLoading: isHistoryLoading, error: historyError, mutate: refreshHistory } = useFundHistory(displayFundId, 30)
 
   // 切换基金时使用 transition 避免阻塞
   const handleFundSelect = (fundId: string) => {
+    if (shouldShowMinimalWatchlist) setViewMode('professional')
     if (fundId === displayFundId && !selectionError) return
 
     setHasExplicitFundSelection(true)
@@ -213,7 +217,6 @@ function HomeContent({
 
   const handleOpenProfessionalFund = (fundId: string) => {
     handleFundSelect(fundId)
-    setViewMode('professional')
     if (typeof window !== 'undefined') {
       window.requestAnimationFrame(() => {
         window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -241,54 +244,46 @@ function HomeContent({
     }
   }, [isDashboardWarming, isFundSwitching, switchingFundId])
 
-  // 手动刷新
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
     setSelectionError(null)
-    refreshDashboard()
-    refreshTimeSeries()
-    void refreshHistory().catch(() => undefined)
+    setManualRefresh(true)
+    try {
+      const requests = [refreshHoldings(), refreshHistory()]
+      await Promise.allSettled(isCallAuction ? requests : [...requests, refreshDashboard(), refreshTimeSeries()])
+    } finally {
+      setManualRefresh(false)
+    }
   }
-
-  const lastUpdated = estimate?.calculated_at ? new Date(estimate.calculated_at) : null
 
   const warmupNotice = isDashboardWarming
     ? `正在更新基金 ${displayFundId} 的数据，稍后自动重试。`
     : cacheStatus === 'warming'
       ? `基金 ${displayFundId} 的资料正在同步，页面会自动更新。`
       : ''
-  const activeEstimate = isCallAuction ? undefined : estimate
-  const activeFund = fund?.id === displayFundId ? fund : holdingsFund
+  const activeEstimate = !isCallAuction && estimate?.fund_id === displayFundId ? estimate : undefined
+  const activeFund = fund?.id === displayFundId ? fund : holdingsFund?.id === displayFundId ? holdingsFund : undefined
   const activeTimeSeries = isCallAuction ? [] : timeSeries
-  const activeLastUpdated = isCallAuction ? null : lastUpdated
+  const activeLastUpdated = activeEstimate?.calculated_at ? new Date(activeEstimate.calculated_at) : null
   const warmupDetailText = isDashboardWarming
     ? '约 5 秒后自动重试'
     : isCallAuction
       ? '集合竞价中，等待 09:30 开盘后更新基金数据'
       : warmupNotice
 
-  const displayHoldingCoverageCount = holdingsDisplayItems.length
-  const displayHoldingRatio = useMemo(
-    () => holdingsDisplayItems.reduce((sum, holding) => {
-      const rawValue = holdingsDisplayLevel === 'target_layer' ? holding.weight_percent : holding.holding_ratio
-      return sum + parseFloat(rawValue || '0')
-    }, 0),
-    [holdingsDisplayItems, holdingsDisplayLevel]
-  )
-  // 计算 Top 贡献者 / 集合竞价下的重仓股 TOP3
-  const topContributors = (activeEstimate?.holding_details ?? [])
-    .slice()
-    .sort((a, b) => parseFloat(b.contribution) - parseFloat(a.contribution))
-    .slice(0, 3)
-  const topDisplayItems = useMemo(
-    () => holdingsDisplayItems
-      .slice()
-      .sort((a, b) => {
-        const left = holdingsDisplayLevel === 'target_layer' ? parseFloat(a.weight_percent || '0') : parseFloat(a.holding_ratio || '0')
-        const right = holdingsDisplayLevel === 'target_layer' ? parseFloat(b.weight_percent || '0') : parseFloat(b.holding_ratio || '0')
-        return right - left
-      })
-      .slice(0, 3),
-    [holdingsDisplayItems, holdingsDisplayLevel]
+  const holdingsLoading = isFundInfoLoading || holdingsCache === 'warming'
+  const holdingsStatus = holdingsLoading ? '读取中' : isHoldingsError ? '暂不可用' : '暂无数据'
+  const estimateStatus = isDashboardLoading || isDashboardWarming ? '读取中' : isDashboardError ? '暂不可用' : '暂无数据'
+  const history = (
+    <FundHistoryTrend
+      points={historyPoints}
+      days={30}
+      isLoading={isHistoryLoading}
+      error={historyError}
+      onRetry={() => { void refreshHistory().catch(() => undefined) }}
+      title="近 30 日官方净值"
+      description="每日公布的单位净值，不含盘中估算。"
+      className="min-w-0 rounded-2xl bg-[var(--card-bg)]"
+    />
   )
   const marketStatusLabel = !marketStatus.mounted
     ? '正在读取…'
@@ -304,23 +299,34 @@ function HomeContent({
         fundName={fund?.name}
         detailText={warmupDetailText}
       />
-      {/* Header */}
-      <AppTopBar
-        currentFundId={displayFundId}
-        onFundSelect={handleFundSelect}
-        marketStatus={marketStatus}
-        isTrading={isTrading}
-        refreshInterval={refreshInterval}
-        isRefreshing={isValidating}
-        onRefresh={handleRefresh}
-      />
-
-      {/* Main Content */}
-      <main id="main-content" className="container mx-auto px-4 py-8">
-        <header className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <div><h1 className="text-xl font-semibold text-theme-primary">基金估值与公开披露观察</h1><p className="mt-2 max-w-3xl text-sm leading-7 text-theme-secondary">盘中预估与官方净值分开查看，结合持仓披露范围和公告来源核对基金资料。公开持仓不是实时全量仓位，预估不代表最终净值。</p></div>
-          <Link href="/methodology" className="inline-flex min-h-11 shrink-0 items-center text-sm text-[var(--accent-primary)] underline underline-offset-4">方法与数据来源</Link>
-        </header>
+      <AppTopBar currentFundId={displayFundId} onFundSelect={handleFundSelect} />
+      <main id="main-content" className="mx-auto w-full max-w-[1600px] px-3 pb-8 pt-3 sm:px-5 sm:pt-5 xl:px-8">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 sm:mb-5">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-lg font-semibold text-theme-primary sm:text-2xl">{shouldShowMinimalWatchlist ? '自选概览' : '基金估值'}</h1>
+            <span className="flex items-center gap-1.5 text-xs text-theme-secondary sm:text-sm">
+              <span aria-hidden="true" className={cn('h-2 w-2 rounded-full', marketStatus.isTrading ? 'bg-[var(--accent-primary)]' : 'bg-[var(--text-muted)]')} />
+              {marketStatusLabel}
+            </span>
+            {marketStatus.mounted && !marketStatus.isTrading && marketStatus.timeUntilNextSession > 0 && (
+              <span className="hidden text-xs text-theme-muted md:inline">距开盘 {formatTimeUntil(marketStatus.timeUntilNextSession)}</span>
+            )}
+            {isTrading && refreshInterval > 0 && <span className="hidden text-xs text-theme-muted md:inline">每 {refreshInterval / 1000} 秒刷新</span>}
+          </div>
+          <div className="flex items-center gap-2">
+            <Link href="/methodology" className="inline-flex min-h-11 items-center gap-2 px-1 text-xs text-theme-secondary hover:text-accent sm:mr-2 sm:text-sm">
+              <BookOpen aria-hidden="true" className="hidden h-4 w-4 sm:block" />数据口径
+            </Link>
+            {!shouldShowMinimalWatchlist && <button type="button" className="desk-button w-11" aria-label="手动刷新" title="手动刷新" disabled={manualRefresh} onClick={handleRefresh}>
+              <RefreshCw aria-hidden="true" className={cn('h-4 w-4', manualRefresh && 'animate-spin')} />
+            </button>}
+          </div>
+        </div>
+        {!shouldShowMinimalWatchlist && !isCallAuction && isDashboardError && !selectionError && (
+          <StatusBanner className="mb-4" tone="warning">
+            {activeEstimate ? '估值更新失败，保留上次读取的结果。' : '估值暂时无法读取，可手动刷新。'}
+          </StatusBanner>
+        )}
         {selectionError && (
           <StatusBanner className="mb-6" tone="warning" onDismiss={() => setSelectionError(null)}>
             {selectionError}
@@ -335,14 +341,9 @@ function HomeContent({
             {warmupNotice}
           </StatusBanner>
         )}
-        {isCallAuction && (
-          <StatusBanner className="mb-6" tone="warning" icon={<Clock className="h-4 w-4" />}>
-            集合竞价中，等待 09:30 开盘后更新基金数据。
-          </StatusBanner>
-        )}
         {/* 加载过渡状态指示 */}
         {isPending && (
-          <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 glass rounded-full px-4 py-2 text-sm text-theme-secondary flex items-center gap-2">
+          <div role="status" aria-live="polite" className="fixed left-1/2 top-20 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-2 text-sm text-theme-secondary shadow-lg">
             <RefreshCw className="w-4 h-4 animate-spin" />
             切换中...
           </div>
@@ -374,204 +375,50 @@ function HomeContent({
           )
         ) : (
           /* ===== Professional Mode ===== */
-          <ScrollRevealStack className="space-y-6">
-            {canNavigateWatchlist && (
-              <div className="flex items-center justify-between gap-3 px-1">
-                <div className="text-sm font-medium tabular-nums text-theme-secondary">{watchlistPositionLabel}</div>
-                <ActionButton type="button" variant="subtle" onClick={handleNextWatchlistFund}>
-                  下一只
-                  <ArrowRight className="h-4 w-4" />
-                </ActionButton>
-              </div>
-            )}
-
-            {/* Top Section: Estimate Card + Stats */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="space-y-4 sm:space-y-5">
+            <div className="valuation-desk grid min-w-0 grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(21rem,0.8fr)_minmax(0,1.35fr)]">
               <EstimateCard
                 fundId={displayFundId}
                 estimate={activeEstimate}
                 fund={activeFund}
-                isLoading={isCallAuction ? isFundInfoLoading : isDashboardLoading}
+                isLoading={isCallAuction ? holdingsLoading : isDashboardLoading}
                 isCallAuction={isCallAuction}
                 isValidating={isValidating}
                 lastUpdated={activeLastUpdated}
-                className="lg:col-span-2"
+                action={canNavigateWatchlist && (
+                  <ActionButton type="button" variant="subtle" title={watchlistPositionLabel} onClick={handleNextWatchlistFund} className="min-h-11 shrink-0">
+                    下一只<ArrowRight className="h-4 w-4" />
+                  </ActionButton>
+                )}
               />
-
-              {/* Quick Stats */}
-              <div className="space-y-4">
-                {/* Trading Status Card */}
-                <Surface padding="md" radius="md">
-                  <div className="flex items-center gap-3 mb-4">
-                    <div className="p-2 rounded-lg bg-accent/20">
-                      <BarChart3 className="w-5 h-5 text-accent" />
-                    </div>
-                    <h3 className="font-semibold text-theme-primary">市场状态</h3>
-                  </div>
-                  <div className="space-y-3">
-                    <div className="flex justify-between text-sm">
-                      <span className="text-theme-secondary">交易状态</span>
-                      <span className={cn(
-                        'font-medium',
-                        marketStatus.mounted && marketStatus.isTrading ? 'market-open' : 'market-closed'
-                      )}>
-                        {marketStatusLabel}
-                      </span>
-                    </div>
-                    {marketStatus.mounted && !marketStatus.isTrading && marketStatus.timeUntilNextSession > 0 && (
-                      <div className="flex justify-between text-sm">
-                        <span className="text-theme-secondary">距开盘</span>
-                        <span className="text-theme-primary font-medium">
-                          {formatTimeUntil(marketStatus.timeUntilNextSession)}
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex justify-between text-sm">
-                      <span className="text-theme-secondary">
-                        {holdingsDisplayLevel === 'target_layer' ? '追踪目标数' : '重仓股覆盖'}
-                      </span>
-                      <span className="text-theme-primary font-medium">
-                        {holdingsDisplayLevel === 'target_layer'
-                          ? `${displayHoldingCoverageCount} 个`
-                          : isCallAuction
-                            ? `${displayHoldingCoverageCount} / 10`
-                            : `${estimate?.holding_details?.length || 0} / 10`}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-theme-secondary">
-                        {holdingsDisplayLevel === 'target_layer' ? '目标层级' : '持仓占比'}
-                      </span>
-                      <span className="text-theme-primary font-medium">
-                        {holdingsDisplayLevel === 'target_layer'
-                          ? '下一层目标'
-                          : isCallAuction
-                            ? `${displayHoldingRatio.toFixed(2)}%`
-                            : `${parseFloat(estimate?.total_hold_ratio || '0').toFixed(2)}%`}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-sm">
-                      <span className="text-theme-secondary">数据来源</span>
-                      <span className="text-accent font-medium">
-                        {holdingsDisplayLevel === 'target_layer'
-                          ? (lookthroughAvailable ? '追踪目标' : '跟踪标的')
-                          : isCallAuction
-                            ? '静态持仓'
-                            : (estimate?.data_source || 'N/A')}
-                      </span>
-                    </div>
-                  </div>
-                </Surface>
-
-                {/* Top Contributors */}
-                <Surface padding="md" radius="md">
-                  <div className="flex items-center gap-3 mb-4">
-                    <div className="p-2 rounded-lg bg-[var(--accent-up)]/20">
-                      <TrendingUp className="w-5 h-5 text-up" />
-                    </div>
-                    <h3 className="font-semibold text-theme-primary">
-                      {holdingsDisplayLevel === 'target_layer'
-                        ? '追踪目标 TOP'
-                        : isCallAuction
-                          ? '重仓股 TOP3'
-                          : '涨幅贡献 TOP3'}
-                    </h3>
-                  </div>
-                  <div className="space-y-2">
-                    {holdingsDisplayLevel !== 'target_layer' && !isCallAuction && topContributors.map((holding, index) => {
-                      const contrib = parseFloat(holding.contribution)
-                      const isPositive = contrib >= 0
-                      return (
-                        <div
-                          key={holding.stock_code}
-                          className="flex items-center justify-between py-2 border-b border-[var(--card-border)] last:border-0"
-                        >
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs text-theme-muted w-4">{index + 1}</span>
-                            <span className="text-sm text-theme-primary">{holding.stock_name}</span>
-                          </div>
-                          <span className={cn('text-sm font-medium', isPositive ? 'text-up' : 'text-down')}>
-                            {isPositive ? '+' : ''}{contrib.toFixed(4)}%
-                          </span>
-                        </div>
-                      )
-                    })}
-                    {holdingsDisplayLevel === 'target_layer' ? (
-                      topDisplayItems.length > 0 ? topDisplayItems.map((holding, index) => (
-                        <div
-                          key={`${holding.item_type}:${holding.code || holding.name}:${index}`}
-                          className="flex items-center justify-between py-2 border-b border-[var(--card-border)] last:border-0"
-                        >
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs text-theme-muted w-4">{index + 1}</span>
-                            <span className="text-sm text-theme-primary">{holding.name}</span>
-                          </div>
-                          <span className="text-sm font-medium text-theme-secondary">
-                            {holding.target_type === 'etf_fund'
-                              ? 'ETF'
-                              : holding.target_type === 'index'
-                                ? '指数'
-                                : '基金'}
-                          </span>
-                        </div>
-                      )) : (
-                        <p className="text-sm text-theme-muted text-center py-4">暂无追踪目标</p>
-                      )
-                    ) : isCallAuction ? (
-                      topDisplayItems.length > 0 ? topDisplayItems.map((holding, index) => (
-                        <div
-                          key={`${holding.item_type}:${holding.code || holding.name}:${index}`}
-                          className="flex items-center justify-between py-2 border-b border-[var(--card-border)] last:border-0"
-                        >
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs text-theme-muted w-4">{index + 1}</span>
-                            <span className="text-sm text-theme-primary">{holding.name}</span>
-                          </div>
-                          <span className="text-sm font-medium text-theme-secondary">
-                            {parseFloat(holding.holding_ratio || '0').toFixed(2)}%
-                          </span>
-                        </div>
-                      )) : (
-                        <p className="text-sm text-theme-muted text-center py-4">暂无持仓数据</p>
-                      )
-                    ) : topContributors.length === 0 && (
-                      <p className="text-sm text-theme-muted text-center py-4">暂无数据</p>
-                    )}
-                    {isCallAuction && (
-                      <p className="pt-2 text-xs text-theme-muted">
-                        集合竞价阶段保留固定持仓与占比信息，贡献值等待 09:30 开盘后恢复。
-                      </p>
-                    )}
-                    {holdingsDisplayLevel === 'target_layer' && (
-                      <p className="pt-2 text-xs text-theme-muted">
-                        默认展示下一层追踪目标；底层股票只用于估值计算。
-                      </p>
-                    )}
-                  </div>
-                </Surface>
-              </div>
-            </div>
-
-            {/* Chart Section */}
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(22rem,0.85fr)]">
-              <IntradayChart
-                timeSeries={activeTimeSeries}
+              {isCallAuction ? history : (
+                <IntradayChart
+                  timeSeries={activeTimeSeries}
+                  estimate={activeEstimate}
+                  isLoading={isTimeSeriesLoading}
+                  error={isTimeSeriesError}
+                  displayDate={displayDate}
+                  isHistorical={isHistorical}
+                  officialClose={officialClose}
+                  className="min-w-0 rounded-2xl"
+                />
+              )}
+              <ValuationBasis
+                fundId={displayFundId}
                 estimate={activeEstimate}
-                isLoading={isTimeSeriesLoading}
-                isCallAuction={isCallAuction}
-                displayDate={displayDate}
-                isHistorical={isHistorical}
-                officialClose={officialClose}
+                items={holdingsDisplayItems}
+                targetLayer={holdingsDisplayLevel === 'target_layer'}
+                auction={isCallAuction}
+                holdingsStatus={holdingsStatus}
+                estimateStatus={estimateStatus}
               />
-              <FundHistoryTrend
-                points={historyPoints}
-                days={30}
-                isLoading={isHistoryLoading}
-                error={historyError}
-                onRetry={() => { void refreshHistory().catch(() => undefined) }}
-                title="近 30 日官方净值"
-                description="每日收盘净值走势，用于和盘中估值分开观察。"
-              />
+              {!isCallAuction && history}
+              {isCallAuction && (
+                <div className="min-w-0">
+                  <HoldingsTable displayLevel={holdingsDisplayLevel} items={holdingsDisplayItems} lookthroughAvailable={lookthroughAvailable}
+                    isCallAuction isLoading={holdingsLoading} error={isHoldingsError} />
+                </div>
+              )}
             </div>
 
             <FundSectorCard
@@ -589,14 +436,16 @@ function HomeContent({
               }}
             />
 
-            {/* Holdings Table */}
-            <HoldingsTable
-              estimate={activeEstimate}
-              displayLevel={holdingsDisplayLevel}
-              items={holdingsDisplayItems}
-              lookthroughAvailable={lookthroughAvailable}
-              isCallAuction={isCallAuction}
-            />
+            {!isCallAuction && (
+              <HoldingsTable
+                estimate={activeEstimate}
+                displayLevel={holdingsDisplayLevel}
+                items={holdingsDisplayItems}
+                lookthroughAvailable={lookthroughAvailable}
+                isLoading={holdingsLoading}
+                error={isHoldingsError}
+              />
+            )}
 
             {holdingsDisplayLevel === 'target_layer' && resolvedHoldings.length > 0 && (
               <TargetETFHoldingsCard
@@ -605,14 +454,7 @@ function HomeContent({
               />
             )}
 
-            <Link
-              href={`/observations/${encodeURIComponent(activeFund?.id || displayFundId)}`}
-              className="flex min-h-14 items-center justify-between gap-3 rounded-xl border border-[var(--card-border)] px-5 py-4 text-sm text-theme-primary transition-colors hover:bg-[var(--input-bg)] focus-visible:outline-2 focus-visible:outline-[var(--accent-primary)]"
-            >
-              <span>查看基金公告与披露资料</span>
-              <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-            </Link>
-          </ScrollRevealStack>
+          </div>
         )}
       </main>
 

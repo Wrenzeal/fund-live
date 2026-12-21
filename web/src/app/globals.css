@@ -1,49 +1,49 @@
 @import "tailwindcss";
 
-/* FundLive 2.0: paper, ink and pine. Theme IDs remain compatible with saved preferences. */
+/* FundLive: night terminal, warm paper and high contrast. Theme IDs remain compatible with saved preferences. */
 :root, [data-theme="dark"] {
   color-scheme: dark;
-  --background: #131a17;
-  --foreground: #eef2ef;
-  --card-bg: #1b2420;
-  --surface-subtle: #232f27;
-  --card-border: #39463e;
+  --background: #0b100e;
+  --foreground: #edf2e9;
+  --card-bg: #121a16;
+  --surface-subtle: #19231d;
+  --card-border: #2a382e;
   --card-shadow: none;
   --popover-shadow: 0 12px 28px rgba(0, 0, 0, .24);
-  --text-primary: #eef2ef;
-  --text-secondary: #acb8b0;
-  --text-muted: #a0afa5;
-  --text-placeholder: #a0afa5;
-  --accent-primary: #9cc4af;
-  --accent-soft: #293d31;
-  --on-accent: #14241b;
-  --accent-secondary: #e5c387;
+  --text-primary: #edf2e9;
+  --text-secondary: #b3beb1;
+  --text-muted: #9caa9e;
+  --text-placeholder: #9caa9e;
+  --accent-primary: #c8ef72;
+  --accent-soft: #27341e;
+  --on-accent: #11170b;
+  --accent-secondary: #e4b86f;
   --accent-up: #ee9c90;
-  --accent-down: #94c1ab;
-  --warning: #e5c387;
-  --warning-soft: #3a301f;
+  --accent-down: #91c98f;
+  --warning: #efc876;
+  --warning-soft: #352c1b;
   --danger-soft: #3c2925;
-  --success-soft: #253b2e;
-  --input-bg: #1b2420;
-  --input-border: #4b5b51;
-  --input-focus: #9cc4af;
+  --success-soft: #213421;
+  --input-bg: #151e19;
+  --input-border: #354339;
+  --input-focus: #c8ef72;
   --overlay-bg: #061009;
 }
 [data-theme="classic"] {
   color-scheme: light;
-  --background: #f3f5f2;
+  --background: #eef2e9;
   --foreground: #202b26;
-  --card-bg: #ffffff;
-  --surface-subtle: #f2f5f1;
-  --card-border: #dde4dc;
+  --card-bg: #fbfcf7;
+  --surface-subtle: #e8ede2;
+  --card-border: #d8dfd2;
   --card-shadow: none;
   --popover-shadow: 0 12px 28px rgba(23, 37, 27, .12);
   --text-primary: #202b26;
   --text-secondary: #58665e;
-  --text-muted: #657168;
-  --text-placeholder: #657168;
-  --accent-primary: #285d49;
-  --accent-soft: #e7eee9;
+  --text-muted: #54634f;
+  --text-placeholder: #54634f;
+  --accent-primary: #4b6d31;
+  --accent-soft: #e6eed8;
   --on-accent: #ffffff;
   --accent-secondary: #825315;
   --accent-up: #b3463d;
@@ -54,7 +54,7 @@
   --success-soft: #e8f1ec;
   --input-bg: #ffffff;
   --input-border: #b9c5bb;
-  --input-focus: #285d49;
+  --input-focus: #4b6d31;
   --overlay-bg: #061009;
 }
 [data-theme="cyber"] {
@@ -68,12 +68,12 @@
   --text-secondary: #c0cdc3;
   --text-muted: #b0bfb4;
   --text-placeholder: #b0bfb4;
-  --accent-primary: #b1d7c0;
-  --accent-soft: #293e31;
-  --on-accent: #14241b;
+  --accent-primary: #d2f07b;
+  --accent-soft: #2c391d;
+  --on-accent: #11170b;
   --input-bg: #151f18;
   --input-border: #657b6b;
-  --input-focus: #b1d7c0;
+  --input-focus: #d2f07b;
 }
 
 @theme inline {
@@ -758,6 +758,24 @@ textarea::selection {
 .search-input, .auth-input-shell { background: var(--input-bg); border-color: var(--input-border); }
 .auth-input-shell:focus-within { border-color: var(--input-focus); }
 
+/* One date-only control and a native top-layer calendar across the application. */
+.date-picker-input { font-variant-numeric: tabular-nums; }
+.date-picker-input[aria-invalid="true"] { border-color: var(--accent-up); }
+.date-picker-popup { color-scheme: inherit; }
+.date-picker-popup::backdrop { background: transparent; }
+.date-picker-icon {
+  display: inline-flex; min-height: 44px; min-width: 36px; align-items: center; justify-content: center;
+  border-radius: 8px; color: var(--text-secondary);
+}
+.date-picker-icon:hover:not(:disabled) { background: var(--surface-subtle); color: var(--text-primary); }
+.date-picker-select {
+  min-height: 44px; max-width: 100%; border-radius: 6px; padding: 0 4px;
+  border: 0; background: var(--card-bg); font-size: 14px; font-weight: 600; color: var(--text-primary);
+}
+.date-picker-icon:disabled, .date-picker-day:disabled { cursor: not-allowed; opacity: .35; }
+.date-picker-day:disabled:hover { background: transparent; }
+.date-picker-day:focus-visible { outline-offset: -3px; box-shadow: none; }
+
 /* ===== Redesign foundation utilities ===== */
 .skeleton-line,
 .skeleton-block {
@@ -817,3 +835,40 @@ textarea::selection {
 @media (prefers-reduced-motion: reduce) {
   .research-chart-surface, .research-chart-frame .recharts-reference-line { animation: none; }
 }
+
+/* The estimate has the strongest surface. Other panels stay quiet for comparison. */
+.estimate-panel {
+  background-image: radial-gradient(ellipse at 110% -10%, color-mix(in srgb, var(--accent-primary) 17%, transparent), transparent 62%);
+  border-color: color-mix(in srgb, var(--accent-primary) 30%, var(--card-border));
+}
+.estimate-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto auto;
+  width: 40%;
+  height: 75%;
+  pointer-events: none;
+  background: repeating-linear-gradient(120deg, transparent 0 10px, color-mix(in srgb, var(--accent-primary) 10%, transparent) 10px 11px);
+  mask-image: radial-gradient(ellipse at right top, black, transparent 73%);
+}
+.chart-empty {
+  background: repeating-linear-gradient(0deg, transparent 0 37px, color-mix(in srgb, var(--card-border) 44%, transparent) 37px 38px);
+}
+.desk-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-height: 2.75rem;
+  border-radius: .75rem;
+  border: 1px solid var(--input-border);
+  color: var(--text-secondary);
+  background: var(--card-bg);
+  font-size: .875rem;
+  transition: border-color .15s, color .15s;
+}
+.desk-button:hover { color: var(--accent-primary); border-color: var(--accent-primary); }
+.fund-search-trigger.search-primary { background: var(--accent-primary); color: var(--on-accent); border-color: var(--accent-primary); }
+.fund-search-trigger.search-primary:hover { filter: brightness(1.06); }
+.research-anchor-nav { top: var(--research-header, 7rem); scrollbar-width: thin; }
+.research-workspace .research-target { scroll-margin-top: calc(var(--research-header, 7rem) + 4.75rem); }

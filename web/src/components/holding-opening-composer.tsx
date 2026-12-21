@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from 'react'
 import { ActionButton } from '@/components/ui/action-button'
+import { DatePicker } from '@/components/ui/date-picker'
 import { useFundHistory, type Fund } from '@/hooks/use-fund-data'
 import type { CreateHoldingBatchItem, HoldingEntry } from '@/hooks/use-user-portfolio'
 import { holdingMoney } from '@/components/holdings-summary-metrics'
@@ -27,6 +28,7 @@ export function HoldingOpeningComposer({ fundID, fundName, query, results, today
   const [isSaving, setIsSaving] = useState(false)
   const { points } = useFundHistory(fundID || null, 1)
   const reference = points.at(-1)
+  const dateLabel = basis === 'shares' ? '持仓登记日期' : '净值对应日期'
   const date = basis === 'shares' ? holdingDate || today : navDate || reference?.date || previousTradingDay
   const derivedCost = marketValue.trim() && profit.trim() && Number.isFinite(Number(marketValue.replace(/,/g, ''))) && Number.isFinite(Number(profit.replace(/,/g, ''))) ? Number(marketValue.replace(/,/g, '')) - Number(profit.replace(/,/g, '')) : null
 
@@ -61,7 +63,19 @@ export function HoldingOpeningComposer({ fundID, fundName, query, results, today
         {basis === 'shares' ? <><label className="space-y-2 text-sm text-theme-primary"><span>持有份额</span><input className={inputClass} inputMode="decimal" value={shares} onChange={event => setShares(event.target.value)} required placeholder="例如 500.000000" /></label><label className="space-y-2 text-sm text-theme-primary"><span>剩余成本（元）</span><input className={inputClass} inputMode="decimal" value={cost} onChange={event => setCost(event.target.value)} required placeholder="例如 900.00" /></label></> : <><label className="space-y-2 text-sm text-theme-primary"><span>持仓市值（元）</span><input className={inputClass} inputMode="decimal" value={marketValue} onChange={event => setMarketValue(event.target.value)} required placeholder="平台上对应净值日的持仓金额" /></label><label className="space-y-2 text-sm text-theme-primary"><span>持有盈亏（元）</span><input className={inputClass} inputMode="decimal" value={profit} onChange={event => setProfit(event.target.value)} required placeholder="盈利填正数，亏损填负数" /></label></>}
       </div>
       {basis === 'value' && <p className="text-sm leading-7 text-theme-secondary">按同一官方净值日的市值与盈亏换算份额、成本；持有盈亏不含已卖出收益或现金分红。{derivedCost !== null && <>推算剩余成本 {holdingMoney(derivedCost)}。</>}</p>}
-      <label className="block space-y-2 text-sm text-theme-primary"><span>{basis === 'shares' ? '持仓登记日期' : '净值对应日期'}</span><input type="date" className={inputClass} value={date} max={today || undefined} onChange={event => basis === 'shares' ? setHoldingDate(event.target.value) : setNavDate(event.target.value)} required /></label>
+      <div className="space-y-2 text-sm text-theme-primary">
+        <label className="block" htmlFor={id + '-date'}>{dateLabel}</label>
+        <DatePicker
+          key={basis}
+          id={id + '-date'}
+          calendarName={dateLabel}
+          className={inputClass}
+          value={date}
+          max={today || undefined}
+          onChange={basis === 'shares' ? setHoldingDate : setNavDate}
+          required
+        />
+      </div>
       {basis === 'value' && <p className="text-sm leading-7 text-theme-secondary">{reference ? `最新已收录净值日 ${reference.date}。` : '保存时会校验所选日期的官方净值。'}金额需对应所选净值日；净值未公布时可先用持有份额录入。</p>}
       <details className="text-sm text-theme-secondary"><summary className="min-h-11 cursor-pointer py-3">备注（可选）</summary><label className="block space-y-2"><span className="sr-only">已有持仓备注</span><input className={inputClass} value={note} onChange={event => setNote(event.target.value)} /></label></details>
       {error && <p role="alert" className="text-sm leading-6 text-danger">{error}</p>}

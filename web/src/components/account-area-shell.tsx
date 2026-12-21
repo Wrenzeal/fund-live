@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ArrowUp, Layers3, Wallet } from "lucide-react";
+import { useRef, type CSSProperties } from "react";
+import { useObservedHeaderHeight } from "@/hooks/use-observed-header-height";
+import { ArrowUp, ArrowUpRight } from "lucide-react";
 import { AppTopBar } from "@/components/app-top-bar";
 import { SiteFooter } from "@/components/site-footer";
+import { PageHeading } from "@/components/ui/page-heading";
 import { useMobileTopSection } from "@/hooks/use-mobile-top-section";
-import { cn } from "@/lib/utils";
 
 interface AccountAreaShellProps {
   title: string;
@@ -15,131 +16,42 @@ interface AccountAreaShellProps {
   children: React.ReactNode;
 }
 
-const tabs = [
-  { href: "/watchlist", label: "自选", icon: Layers3 },
-  { href: "/holdings", label: "持仓", icon: Wallet },
-];
-
-const MIN_ANCHOR_OFFSET_PX = 112;
-const ANCHOR_OFFSET_GAP_PX = 16;
-
-export function AccountAreaShell({
-  title,
-  description,
-  children,
-}: AccountAreaShellProps) {
+export function AccountAreaShell({ title, description, children }: AccountAreaShellProps) {
   const pathname = usePathname();
-  const { isAtTop, showBackToTop, scrollToTop } = useMobileTopSection();
-  const headerRef = useRef<HTMLElement | null>(null);
-  const [anchorOffsetPx, setAnchorOffsetPx] = useState(MIN_ANCHOR_OFFSET_PX);
-
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-
-    const updateAnchorOffset = () => {
-      const headerHeight =
-        headerRef.current?.getBoundingClientRect().height ?? 0;
-      const nextOffset = Math.max(
-        Math.ceil(headerHeight + ANCHOR_OFFSET_GAP_PX),
-        MIN_ANCHOR_OFFSET_PX,
-      );
-      setAnchorOffsetPx(nextOffset);
-    };
-
-    updateAnchorOffset();
-
-    const resizeObserver = new ResizeObserver(() => {
-      updateAnchorOffset();
-    });
-
-    if (headerRef.current) {
-      resizeObserver.observe(headerRef.current);
-    }
-    window.addEventListener("resize", updateAnchorOffset);
-    return () => {
-      resizeObserver.disconnect();
-      window.removeEventListener("resize", updateAnchorOffset);
-    };
-  }, []);
-
-  const shellStyle = {
-    "--account-shell-anchor-offset": `${anchorOffsetPx}px`,
-  } as CSSProperties;
+  const inWatchlist = pathname === "/watchlist";
+  const headerRef = useRef<HTMLElement>(null);
+  const height = useObservedHeaderHeight(headerRef);
+  const { showBackToTop, scrollToTop } = useMobileTopSection();
 
   return (
-    <div className="min-h-[100dvh]" style={shellStyle}>
+    <div className="min-h-[100dvh]">
       <AppTopBar headerRef={headerRef} />
-
-      <section
-        className={cn(
-          "container mx-auto overflow-hidden px-4 transition-all duration-300 md:overflow-visible md:transition-none",
-          isAtTop
-            ? "pt-3 max-h-[32rem] opacity-100"
-            : "pt-0 max-h-0 opacity-0 pointer-events-none md:pointer-events-auto",
-          "md:pt-4 md:max-h-none md:opacity-100",
-        )}
+      <main
+        id="main-content"
+        style={{ "--account-shell-anchor-offset": height ? height + 16 + "px" : undefined } as CSSProperties}
+        className="mx-auto w-full max-w-[1600px] px-3 py-5 sm:px-5 sm:py-7 xl:px-8"
       >
-        <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-3xl space-y-2 sm:space-y-3">
-            <div className="text-sm font-semibold text-[var(--accent-primary)]">账户数据</div>
-            <div>
-              <h1 className="text-2xl font-semibold text-theme-primary sm:text-4xl">
-                {title}
-              </h1>
-              <p className="mt-1.5 max-w-2xl text-sm leading-6 text-theme-secondary sm:mt-2 sm:text-base">
-                {description}
-              </p>
-            </div>
-          </div>
-
-          <nav aria-label="账户页面" className="hidden flex-wrap gap-3 md:flex">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
-              return (
-                <Link
-                  key={tab.href}
-                  href={tab.href}
-                  className={cn(
-                    "group relative inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm transition-colors",
-                    active
-                      ? "account-standard-tab account-standard-tab-active border-accent/40 bg-accent/15 text-accent shadow-none"
-                      : "account-standard-tab account-standard-tab-idle border-[var(--input-border)] bg-[var(--input-bg)] text-theme-secondary hover:border-accent/35 hover:bg-accent/10 hover:text-theme-primary hover:shadow-none",
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "relative z-10 flex items-center gap-2",
-                      active && "font-semibold",
-                    )}
-                  >
-                    <Icon
-                      className={cn(
-                        "h-4 w-4",
-                      )}
-                    />
-                    {tab.label}
-                  </span>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-      </section>
-
-      <main id="main-content" className="container mx-auto px-4 py-5 md:py-8">
+        <PageHeading
+          title={title}
+          description={description}
+          className="mb-4 sm:mb-5"
+          action={
+            <nav aria-label="账户页面" className="hidden md:flex">
+              <Link className="desk-button px-4" href={inWatchlist ? "/holdings" : "/watchlist"}>
+                {inWatchlist ? "查看我的持仓" : "查看我的自选"}
+                <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
+              </Link>
+            </nav>
+          }
+        />
         {children}
       </main>
-
       <SiteFooter compact />
-
       {showBackToTop && (
         <button
           type="button"
           onClick={scrollToTop}
-          className="fixed bottom-5 right-4 z-50 inline-flex items-center gap-2 rounded-full border border-accent/30 bg-[var(--card-bg)]/95 px-4 py-3 text-sm font-medium text-theme-primary shadow-none backdrop-blur md:hidden"
+          className="fixed bottom-5 right-4 z-50 inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--card-border)] bg-[var(--card-bg)] px-4 py-3 text-sm font-medium text-theme-primary shadow-lg backdrop-blur md:hidden"
           aria-label="回到顶部"
         >
           <ArrowUp className="h-4 w-4" />

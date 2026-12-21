@@ -1,25 +1,78 @@
 'use client'
 
+import { useState } from 'react'
+import { SlidersHorizontal } from 'lucide-react'
 import type { HoldingFilterMode, HoldingSortMode } from '@/lib/holding-display'
 import { cn } from '@/lib/utils'
 
-export function HoldingsViewControls({ viewMode, sortMode, filterMode, showIncompleteOnly, incompleteCount, onViewModeChange, onSortModeChange, onFilterModeChange, onToggleIncompleteOnly }: {
-  viewMode: 'aggregate' | 'detail'; sortMode: HoldingSortMode; filterMode: HoldingFilterMode
-  showIncompleteOnly: boolean; incompleteCount: number
+const sortOptions = [
+  ['default', '默认顺序'], ['principal_desc', '剩余成本最多'], ['profit_desc', '当日增加最多'], ['profit_asc', '当日减少最多'],
+  ['change_desc', '涨幅最大'], ['change_asc', '跌幅最大'], ['recent_desc', '最近记录'], ['count_desc', '记录笔数最多'],
+] as const
+const filterOptions = [
+  ['all', '全部'], ['profit', '当日增加'], ['loss', '当日减少'], ['ready', '数据齐全'],
+  ['partial', '待确认或待更新'], ['single', '只有一笔'], ['multiple', '多笔记录'],
+] as const
+const selectClass = 'min-h-11 rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-2 text-sm text-theme-primary sm:px-3'
+
+interface HoldingsViewControlsProps {
+  viewMode: 'aggregate' | 'detail'
+  sortMode: HoldingSortMode
+  filterMode: HoldingFilterMode
+  showIncompleteOnly: boolean
+  incompleteCount: number
   onViewModeChange: (mode: 'aggregate' | 'detail') => void
-  onSortModeChange: (mode: HoldingSortMode) => void; onFilterModeChange: (mode: HoldingFilterMode) => void; onToggleIncompleteOnly: () => void
-}) {
-  const selectClass = 'min-h-11 rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm text-theme-primary'
-  return <div className="space-y-3" aria-label="持仓列表选项">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div className="inline-flex gap-1 rounded-lg bg-[var(--input-bg)] p-1">{([{ id: 'aggregate', label: '按基金' }, { id: 'detail', label: '分笔明细' }] as const).map(item => <button type="button" key={item.id} aria-pressed={viewMode === item.id} onClick={() => onViewModeChange(item.id)} className={cn('min-h-11 rounded-md px-3 text-sm', viewMode === item.id ? 'bg-[var(--card-bg)] font-semibold text-theme-primary' : 'text-theme-secondary')}>{item.label}</button>)}</div>
-      <label className="flex items-center gap-2 text-sm text-theme-secondary">排序<select aria-label="持仓排序" className={selectClass} value={sortMode} onChange={event => onSortModeChange(event.target.value as HoldingSortMode)}>{[
-        ['default', '默认顺序'], ['principal_desc', '剩余成本最多'], ['profit_desc', '当日增加最多'], ['profit_asc', '当日减少最多'], ['change_desc', '涨幅最大'], ['change_asc', '跌幅最大'], ['recent_desc', '最近记录'], ['count_desc', '记录笔数最多'],
-      ].map(([id, label]) => <option value={id} key={id}>{label}</option>)}</select></label>
+  onSortModeChange: (mode: HoldingSortMode) => void
+  onFilterModeChange: (mode: HoldingFilterMode) => void
+  onToggleIncompleteOnly: () => void
+}
+
+export function HoldingsViewControls({ viewMode, sortMode, filterMode, showIncompleteOnly, incompleteCount, onViewModeChange, onSortModeChange, onFilterModeChange, onToggleIncompleteOnly }: HoldingsViewControlsProps) {
+  const [expanded, setExpanded] = useState(false)
+  const filtered = filterMode !== 'all' || showIncompleteOnly
+  return (
+    <div role="group" aria-label="持仓列表选项" className="flex flex-wrap items-center gap-2 text-sm text-theme-secondary sm:gap-3">
+      <div className="mr-auto inline-flex rounded-lg border border-[var(--card-border)] bg-surface">
+        {([['aggregate', '按基金'], ['detail', '分笔明细']] as const).map(([id, label]) => (
+          <button
+            type="button"
+            key={id}
+            aria-pressed={viewMode === id}
+            onClick={() => onViewModeChange(id)}
+            className={cn('min-h-11 rounded-lg px-2 transition-colors sm:px-4',
+              viewMode === id ? 'bg-surface-subtle font-semibold text-theme-primary' : 'hover:bg-surface-subtle')}
+          >{label}</button>
+        ))}
+      </div>
+      <label className="inline-flex items-center gap-2">
+        <span className="hidden sm:inline">排序</span>
+        <select aria-label="持仓排序" className={selectClass} value={sortMode} onChange={event => onSortModeChange(event.target.value as HoldingSortMode)}>
+          {sortOptions.map(([id, label]) => <option value={id} key={id}>{label}</option>)}
+        </select>
+      </label>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-controls="holding-filters"
+        aria-label={filtered ? '筛选 · 已启用' : '筛选'}
+        onClick={() => setExpanded(value => !value)}
+        className={cn('inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg border sm:px-3',
+          filtered || expanded ? 'border-accent bg-accent-soft text-accent' : 'border-[var(--input-border)] hover:bg-surface-subtle')}
+      >
+        <SlidersHorizontal className="size-4" aria-hidden="true" />
+        <span className="hidden sm:inline">筛选{filtered && ' · 已启用'}</span>
+      </button>
+      <div id="holding-filters" hidden={!expanded} className="flex w-full [&[hidden]]:hidden flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-surface-subtle p-3">
+        <label className="flex items-center gap-2">范围
+          <select aria-label="持仓筛选" className={selectClass} value={filterMode} onChange={event => onFilterModeChange(event.target.value as HoldingFilterMode)}>
+            {filterOptions.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
+        <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
+          <input className="size-4 accent-accent" type="checkbox" checked={showIncompleteOnly} onChange={onToggleIncompleteOnly} />
+          仅看待处理（{incompleteCount}）
+        </label>
+      </div>
     </div>
-    <details className="text-sm text-theme-secondary"><summary className="min-h-11 cursor-pointer py-3">筛选{filterMode !== 'all' || showIncompleteOnly ? ' · 已启用' : ''}</summary><div className="flex flex-wrap items-center gap-4 pb-3">
-      <label className="flex items-center gap-2">范围<select aria-label="持仓筛选" className={selectClass} value={filterMode} onChange={event => onFilterModeChange(event.target.value as HoldingFilterMode)}>{[['all', '全部'], ['profit', '当日增加'], ['loss', '当日减少'], ['ready', '数据齐全'], ['partial', '待确认或待更新'], ['single', '只有一笔'], ['multiple', '多笔记录']].map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
-      <label className="inline-flex min-h-11 items-center gap-2"><input type="checkbox" checked={showIncompleteOnly} onChange={onToggleIncompleteOnly} />仅看待处理（{incompleteCount}）</label>
-    </div></details>
-  </div>
+  )
 }

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 
-async function mockHoldings(page: Page, options: { empty?: boolean; pending?: boolean; partial?: boolean; missingPrevious?: boolean; fail?: boolean; delay?: number } = {}) {
+async function mockHoldings(page: Page, options: { empty?: boolean; pending?: boolean; partial?: boolean; missingPrevious?: boolean; mixedDates?: boolean; fail?: boolean; delay?: number } = {}) {
   const writes: { path: string; body: unknown }[] = []
   let added = false
   const fund = (id: string) => ({ id, name: id === '000001' ? '测试稳健基金' : '测试成长基金', type: 'hybrid', company: '测试基金公司', manager: '测试经理', nav: '2.4', scale: '0', updated_at: '2026-11-02T08:00:00Z' })
@@ -23,6 +23,7 @@ async function mockHoldings(page: Page, options: { empty?: boolean; pending?: bo
       if (options.fail) return route.fulfill({ status: 503, json: { success: false, error: { message: '测试持仓服务暂不可用' } } })
       if (options.empty && !added) return ok({ items: [], aggregates: [], summary: { total_principal: '0', real_metrics_ready_count: 0, total_holdings: 0 } })
       const items = ['000001', '000002'].map((id, index) => ({ id: `lot-${id}`, fund_id: id, amount: index ? '1100' : '1000', shares: index ? '400' : '500', confirmed_nav: index ? '2.75' : '2', confirmed_nav_date: '2026-10-15', as_of_date: '2026-10-15', actual_date: '2026-11-02', real_metrics_ready: !options.pending && !(options.partial && index === 1), current_market_value: options.pending ? undefined : index ? '800' : '1200', today_profit: options.pending ? undefined : index ? '-40' : '100', today_change_percent: index ? '-4.7619' : '9.0909', fund: fund(id), note: '', created_at: '2026-10-15T08:00:00Z', updated_at: '2026-11-02T08:00:00Z' }))
+      if (options.mixedDates) items[1].actual_date = '2026-10-30'
       const aggregates = items.map(item => ({ fund_id: item.fund_id, fund: item.fund, holding_count: 1, confirmed_holding_count: 1, real_metrics_ready_count: item.real_metrics_ready ? 1 : 0, incomplete_holdings_count: item.real_metrics_ready ? 0 : 1, real_metrics_ready: item.real_metrics_ready, metrics_scope: item.real_metrics_ready ? 'full' : 'none', total_principal: item.amount, confirmed_principal: item.amount, ready_principal: item.real_metrics_ready ? item.amount : undefined, confirmed_shares: item.shares, official_current_market_value: item.current_market_value, official_today_profit: item.today_profit, official_today_change_percent: item.real_metrics_ready ? item.today_change_percent : undefined }))
       return ok({ items, aggregates, summary: { total_principal: '2100', ready_principal: options.pending ? '0' : '2100', total_current_market_value: options.pending ? undefined : '2000', total_today_profit: options.pending ? undefined : '60', total_today_change_percent: '3.09', real_metrics_ready_count: options.pending ? 0 : 2, total_holdings: 2, metrics_scope: options.pending ? 'none' : 'full' } })
     }
@@ -50,8 +51,60 @@ test('holds market value and fund list together and keeps pricing choice explici
   await expect(page.getByTestId('holding-aggregate-row')).toHaveCount(2)
   await page.getByRole('button', { name: '盘中预估', exact: true }).click()
   await expect(summary.getByText('¥2,080.00', { exact: true })).toBeVisible()
+  await expect(summary.getByText('预估日 2026-11-02', { exact: true })).toBeVisible()
+  await expect(summary.getByText(/预估仅供参考/)).toBeVisible()
   await page.getByRole('button', { name: '官方净值', exact: true }).click()
   await expect(summary.getByText('¥2,000.00', { exact: true })).toBeVisible()
+})
+
+test('different NAV dates stay visible alongside the amount', async ({ page }) => {
+  await mockHoldings(page, { mixedDates: true })
+  await page.goto('/holdings')
+  await expect(page.getByTestId('holdings-summary').getByText(/净值日 2026-10-30 至 2026-11-02，日期不一致/)).toBeVisible()
+})
+
+test('workspace URLs restore tabs, preserve context and follow browser history', async ({ page }) => {
+  const writes = await mockHoldings(page)
+  const nav = page.getByRole('navigation', { name: '持仓工作区' })
+  const tab = (name: string) => nav.getByRole('button', { name, exact: true })
+  await page.goto('/holdings?source=test&tab=ledger#workspace')
+  await expect(tab('交易记录')).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { name: '流水记录' })).toBeVisible()
+  await tab('复核与提醒').click()
+  await expect(page).toHaveURL(/\/holdings\?source=test&tab=risk#workspace$/)
+  await expect(page.getByText('组合体检', { exact: true })).toBeVisible()
+  await tab('导入与对账').click()
+  await expect(page).toHaveURL(/\/holdings\?source=test&tab=tools#workspace$/)
+  await page.reload()
+  await expect(page.getByLabel('CSV 数据')).toBeVisible()
+  await tab('导入与对账').click()
+  await page.goBack()
+  await expect(tab('复核与提醒')).toHaveAttribute('aria-current', 'page')
+  await page.goForward()
+  await expect(tab('导入与对账')).toHaveAttribute('aria-current', 'page')
+  await tab('持仓').click()
+  await expect(page).toHaveURL(/\/holdings\?source=test#workspace$/)
+  await page.getByRole('button', { name: '记一笔', exact: true }).click()
+  await expect(page).toHaveURL(/\/holdings\?source=test&tab=record#workspace$/)
+  await page.reload()
+  await expect(page.getByLabel('买入金额（元）')).toBeVisible()
+  await page.getByRole('button', { name: '返回持仓', exact: true }).click()
+  await expect(page.getByTestId('holdings-summary')).toBeVisible()
+  expect(writes).toEqual([])
+})
+
+test('empty overview, legacy tab and review keep a single set of entry actions', async ({ page }) => {
+  const writes = await mockHoldings(page, { empty: true })
+  for (const tab of ['unknown', 'list', 'risk']) {
+    await page.goto('/holdings?tab=' + tab)
+    await expect(page.getByRole('button', { name: '录入已有持仓', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: '记一笔', exact: true })).toHaveCount(0)
+  }
+  await page.getByRole('button', { name: '录入已有持仓', exact: true }).click()
+  await expect(page.getByLabel('持有份额', { exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('持有份额', { exact: true })).toBeVisible()
+  expect(writes).toEqual([])
 })
 
 test('zero official coverage cannot silently display estimate figures', async ({ page }) => {
@@ -74,12 +127,16 @@ test('loading and failure do not look like an empty portfolio', async ({ page })
 test('first record does not seed demo data and saves the original buy contract', async ({ page }) => {
   const writes = await mockHoldings(page, { empty: true })
   await page.goto('/holdings')
+  await expect(page.getByRole('button', { name: '记录第一笔', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '记一笔', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '导入历史记录', exact: true })).toBeVisible()
   await page.getByRole('button', { name: '记录第一笔' }).click()
   await page.getByLabel('基金', { exact: true }).fill('000001')
   await page.getByRole('list', { name: '基金搜索结果' }).getByRole('button', { name: /测试稳健基金/ }).click()
   await page.getByLabel('买入金额（元）').fill('1000')
   await page.getByRole('button', { name: '保存买入记录' }).click()
   await expect(page.getByTestId('holdings-summary')).toBeVisible()
+  await expect(page).toHaveURL(/\/holdings$/)
   expect(writes).toHaveLength(1)
   expect(writes[0]).toMatchObject({ path: '/api/v1/user/holdings', body: { fund_id: '000001', amount: '1000' } })
 })
@@ -150,7 +207,16 @@ test('desktop and narrow mobile reference captures', async ({ page }, testInfo) 
       await page.addInitScript(value => localStorage.setItem('fund-ui-preferences-v1', JSON.stringify({ themeType: value, viewMode: 'professional' })), theme)
       await page.goto('/holdings')
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-      await expect(page.getByTestId('holdings-summary')).toBeVisible()
+      const summary = page.getByTestId('holdings-summary')
+      const record = page.getByRole('button', { name: '记一笔', exact: true })
+      for (const text of ['¥2,000.00', '-¥100.00', '+¥60.00', '净值日 2026-11-02']) {
+        await expect(summary.getByText(text, { exact: true })).toBeInViewport({ ratio: 1 })
+      }
+      await expect(record).toBeInViewport({ ratio: 1 })
+      const nav = page.getByRole('navigation', { name: '持仓工作区' })
+      const controls = nav.getByRole('button').or(record).or(page.getByRole('group', { name: '净值口径' }).getByRole('button'))
+      await expect(controls).toHaveCount(7)
+      expect(await controls.evaluateAll(nodes => nodes.every(node => node.getBoundingClientRect().height >= 44 && node.getBoundingClientRect().width >= 44))).toBe(true)
       await expect(page.getByTestId('holding-aggregate-row')).toHaveCount(2)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
       await page.screenshot({ path: testInfo.outputPath(theme + '-' + width + '.png'), fullPage: true })

@@ -624,6 +624,7 @@ export function useFundHoldings(fundId: string | null) {
     }, [data?.meta?.cache_status])
 
     return {
+        mutate,
         fund: data?.data?.fund,
         holdings: data?.data?.holdings || [],
         displayLevel: data?.data?.display_level || 'stock_layer',
@@ -688,7 +689,7 @@ export function useTimeSeries(fundId: string | null) {
         fetchEnvelope,
         {
             refreshInterval,
-            keepPreviousData: true,
+            keepPreviousData: false,
             revalidateOnFocus: false,
             shouldRetryOnError: false,
             onErrorRetry: (retryError, _key, _config, revalidate, { retryCount }) => {
@@ -753,7 +754,7 @@ function useFundDashboardPayload(fundId: string | null, options?: SWRConfigurati
         fetchEnvelope,
         {
             refreshInterval,
-            keepPreviousData: true,
+            keepPreviousData: false,
             revalidateOnFocus: false,
             shouldRetryOnError: false,
             onErrorRetry: (retryError, _key, _config, revalidate, { retryCount }) => {
