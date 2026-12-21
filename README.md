@@ -143,9 +143,9 @@ go run ./cmd/run-quant-experiment --preset risk-v1
 
 - 生产环境建议使用 HTTPS，并设置 `auth.cookie_secure=true`。
 - 邮箱验证码生产环境必须使用 SMTP 驱动，并将 DragonFly、验证码密钥和 Resend 凭据放入 `/etc/fund-live/fundlive.env`。
-- 当前生产链路通常为：Nginx -> Next.js 前端 -> Go API。
-- 若前端通过 Next.js API 代理访问后端，PM2 / 运行环境需要设置 `BACKEND_URL`。
-- 部署脚本位于 `scripts/deploy-backend.sh`、`scripts/deploy-frontend.sh` 与 `scripts/deploy-lean-worker.sh`。
+- 前端由 Vercel 自动部署。浏览器 → Next.js 同源代理 → API 域名的 HTTPS 反代 → Go 服务；详见[前端配置](docs/vercel-frontend-deploy.md)。
+- 后端由 GitHub Actions 构建并发布带来源证明的 Linux 包，服务器首次安装后主动拉取。详见[后端 CI/CD、接入和回滚](docs/backend-cicd.md)。
+- 存量手动部署脚本不适用于已接入更新器的 API 目录。不要直接解压覆盖 `current` 的入口。
 
 ## 当前边界
 

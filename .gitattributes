@@ -3,3 +3,4 @@
 /deploy/backend/*.service text eol=lf
 /deploy/backend/*.timer text eol=lf
 /scripts/build-backend-release.sh text eol=lf
+/scripts/bootstrap-fund-live.sh text eol=lf
