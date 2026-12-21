@@ -630,6 +630,7 @@ export function useFundHoldings(fundId: string | null) {
         displayLevel: data?.data?.display_level || 'stock_layer',
         displayItems: data?.data?.display_items || [],
         lookthroughAvailable: data?.data?.lookthrough_available || false,
+        dataSource: data?.meta?.data_source,
         cacheStatus: data?.meta?.cache_status || '',
         isLoading,
         isError: !!error,

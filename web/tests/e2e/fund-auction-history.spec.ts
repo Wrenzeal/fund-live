@@ -10,7 +10,7 @@ async function mockAuction(page: Page, options: { holdingState?: 'empty' | 'erro
   await page.route('**/api/v1/**', async route => {
     const url = new URL(route.request().url())
     requested.push(url.pathname)
-    const ok = (data: unknown) => route.fulfill({ json: { success: true, data } })
+    const ok = (data: unknown, meta?: unknown) => route.fulfill({ json: { success: true, data, ...(meta ? { meta } : {}) } })
     if (url.pathname.endsWith('/auth/me')) return options.minimal || options.authenticated
       ? ok({ user: { id: 'test-user', email: 'test@example.com', display_name: '测试用户' }, expires_at: '2099-01-01T00:00:00Z' })
       : route.fulfill({ status: 401, json: { success: false } })
@@ -131,7 +131,10 @@ for (const [session, holdingState, coverage, ratio] of [
     const summary = page.getByRole('region', { name: '估值依据' })
     await expect(summary.getByText('重仓股覆盖', { exact: true }).locator('..')).toContainText(coverage)
     await expect(summary.getByText('持仓占比', { exact: true }).locator('..')).toContainText(ratio)
-    if (holdingState === 'zero') await expect(summary).toContainText('2026-09-30')
+    if (holdingState === 'zero') {
+      await expect(summary).toContainText('2026-09-30')
+      await expect(page.getByText('持仓来源：基金自身披露持仓 · 披露报告期：2026-09-30', { exact: true })).toBeVisible()
+    }
   })
 }
 
@@ -172,14 +175,14 @@ test('intraday slots follow Beijing time and the largest drag stays visible', as
     .map((change, i) => ({ timestamp: new Date(Date.UTC(2026, 10, 3, 1, 30 + i * 5)).toISOString(), change_percent: String(change) }))
   await page.route('**/fund/005827/**', async route => {
     const path = new URL(route.request().url()).pathname
-    const ok = (data: unknown) => route.fulfill({ json: { success: true, data } })
+    const ok = (data: unknown, meta?: unknown) => route.fulfill({ json: { success: true, data, ...(meta ? { meta } : {}) } })
     if (path.endsWith('/dashboard')) return ok({ fund, estimate: {
       fund_id: fund.id, change_percent: '0.1514', estimate_nav: '1.5023', prev_nav: '1.5000', total_hold_ratio: '27.76',
-      data_source: '模拟行情', calculated_at: points.at(-1)!.timestamp, holding_details: stocks,
-    } })
+      data_source: '同基金份额披露持仓（007639）', calculated_at: points.at(-1)!.timestamp, holding_details: stocks,
+    } }, { data_source: '同基金份额披露持仓（007639）' })
     if (path.endsWith('/holdings')) return ok({ fund, display_items: stocks.map(item => ({
       code: item.stock_code, name: item.stock_name, item_type: 'stock', holding_ratio: item.holding_ratio, reporting_period: '2026-09-30',
-    })) })
+    })) }, { data_source: 'portfolio_share:007639' })
     if (path.endsWith('/history')) {
       const navs = [1.422, 1.434, 1.425, 1.418, 1.441, 1.448, 1.471, 1.463, 1.475, 1.454, 1.467, 1.487, 1.479, 1.493, 1.483, 1.492, 1.5]
       const dates = ['09', '12', '13', '14', '15', '16', '19', '20', '21', '22', '23', '26', '27', '28', '29', '30']
@@ -202,6 +205,8 @@ test('intraday slots follow Beijing time and the largest drag stays visible', as
     await expect(basis.getByRole('listitem').first()).toContainText('-0.2472%')
     await expect(basis).toContainText('27.76%')
     await expect(basis).toContainText('2026-09-30')
+    await expect(page.getByText('当前估值参考：同基金份额披露持仓（007639） · 披露报告期：2026-09-30', { exact: true })).toBeVisible()
+    await expect(page.getByText('持仓来源：同基金份额披露持仓（007639） · 披露报告期：2026-09-30', { exact: true })).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
     await expect(page.locator('.recharts-area-curve').last()).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)

@@ -40,8 +40,9 @@ type FundDataLoader struct {
 	cache   map[string]cachedFundData
 	group   singleflight.Group
 
-	warmMu  sync.Mutex
-	warming map[string]struct{}
+	warmMu       sync.Mutex
+	warming      map[string]struct{}
+	warmFailures map[string]time.Time
 }
 
 // NewFundDataLoader creates a loader for on-demand fund hydration.
@@ -65,13 +66,14 @@ func NewFundDataLoaderWithFetcher(fundRepo domain.FundRepository, fetcher fundDa
 		ensureTTL = 30 * time.Second
 	}
 	return &FundDataLoader{
-		fundRepo:  fundRepo,
-		fetcher:   fetcher,
-		cacheTTL:  cacheTTL,
-		fetchTTL:  fetchTTL,
-		ensureTTL: ensureTTL,
-		cache:     make(map[string]cachedFundData),
-		warming:   make(map[string]struct{}),
+		fundRepo:     fundRepo,
+		fetcher:      fetcher,
+		cacheTTL:     cacheTTL,
+		fetchTTL:     fetchTTL,
+		ensureTTL:    ensureTTL,
+		cache:        make(map[string]cachedFundData),
+		warming:      make(map[string]struct{}),
+		warmFailures: make(map[string]time.Time),
 	}
 }
 
@@ -200,10 +202,18 @@ func (l *FundDataLoader) ScheduleEnsureFundData(fundID string) bool {
 	if l.warming == nil {
 		l.warming = make(map[string]struct{})
 	}
+	if l.warmFailures == nil {
+		l.warmFailures = make(map[string]time.Time)
+	}
 	if _, exists := l.warming[fundID]; exists {
 		l.warmMu.Unlock()
 		return true
 	}
+	if failedAt := l.warmFailures[fundID]; !failedAt.IsZero() && time.Since(failedAt) < 5*time.Minute {
+		l.warmMu.Unlock()
+		return false
+	}
+	delete(l.warmFailures, fundID)
 	l.warming[fundID] = struct{}{}
 	l.warmMu.Unlock()
 
@@ -217,8 +227,17 @@ func (l *FundDataLoader) ScheduleEnsureFundData(fundID string) bool {
 		}
 		defer cancel()
 
-		if _, _, err := l.EnsureFundData(ctx, fundID); err != nil {
+		if _, holdings, err := l.EnsureFundData(ctx, fundID); err != nil {
+			l.warmMu.Lock()
+			l.warmFailures[fundID] = time.Now()
+			l.warmMu.Unlock()
 			log.Printf("⚠️ Background fund warmup failed for %s: %v", fundID, err)
+			return
+		} else if !hasEffectiveHoldings(holdings) {
+			l.warmMu.Lock()
+			l.warmFailures[fundID] = time.Now()
+			l.warmMu.Unlock()
+			log.Printf("Fund %s has no disclosed holdings to warm", fundID)
 			return
 		}
 		log.Printf("✅ Background fund warmup completed for %s", fundID)

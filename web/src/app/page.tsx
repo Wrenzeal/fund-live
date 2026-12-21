@@ -25,6 +25,8 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { ValuationBasis } from '@/components/valuation-basis'
 import { RefreshCw, Layers3, ArrowRight, MousePointer2, BookOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { summarizeReportPeriods } from '@/lib/fund-observation'
+import { describeHoldingsProvenance } from '@/lib/fund-coverage'
 
 // 默认基金 ID
 const DEFAULT_FUND_ID = '005827'
@@ -181,6 +183,7 @@ function HomeContent({
     holdings: resolvedHoldings,
     displayItems: holdingsDisplayItems,
     displayLevel: holdingsDisplayLevel,
+    dataSource: holdingsDataSource,
     lookthroughAvailable,
   } = useFundHoldings(displayFundId)
 
@@ -262,6 +265,12 @@ function HomeContent({
       : ''
   const activeEstimate = !isCallAuction && estimate?.fund_id === displayFundId ? estimate : undefined
   const activeFund = fund?.id === displayFundId ? fund : holdingsFund?.id === displayFundId ? holdingsFund : undefined
+  const holdingsProvenance = describeHoldingsProvenance(holdingsDataSource)
+  const siblingHoldingsId = holdingsDisplayLevel === 'stock_layer' && holdingsFund?.id === displayFundId && holdingsProvenance.kind === 'portfolio_share'
+    ? holdingsProvenance.sourceFundId
+    : undefined
+  const siblingEstimateId = activeEstimate?.data_source?.match(/^同基金份额披露持仓（(\d{6})）$/)?.[1]
+  const reportPeriod = summarizeReportPeriods(holdingsDisplayItems) ?? summarizeReportPeriods(resolvedHoldings)
   const activeTimeSeries = isCallAuction ? [] : timeSeries
   const activeLastUpdated = activeEstimate?.calculated_at ? new Date(activeEstimate.calculated_at) : null
   const warmupDetailText = isDashboardWarming
@@ -400,6 +409,8 @@ function HomeContent({
                   displayDate={displayDate}
                   isHistorical={isHistorical}
                   officialClose={officialClose}
+                  siblingEstimateSource={siblingEstimateId ? activeEstimate?.data_source : undefined}
+                  estimateDisclosurePeriod={siblingEstimateId && siblingEstimateId === siblingHoldingsId ? reportPeriod : undefined}
                   className="min-w-0 rounded-2xl"
                 />
               )}
@@ -407,6 +418,7 @@ function HomeContent({
                 fundId={displayFundId}
                 estimate={activeEstimate}
                 items={holdingsDisplayItems}
+                reportPeriod={reportPeriod}
                 targetLayer={holdingsDisplayLevel === 'target_layer'}
                 auction={isCallAuction}
                 holdingsStatus={holdingsStatus}
@@ -416,7 +428,7 @@ function HomeContent({
               {isCallAuction && (
                 <div className="min-w-0">
                   <HoldingsTable displayLevel={holdingsDisplayLevel} items={holdingsDisplayItems} lookthroughAvailable={lookthroughAvailable}
-                    isCallAuction isLoading={holdingsLoading} error={isHoldingsError} />
+                    holdingsProvenance={holdingsProvenance} reportPeriod={reportPeriod} isCallAuction isLoading={holdingsLoading} error={isHoldingsError} />
                 </div>
               )}
             </div>
@@ -441,6 +453,8 @@ function HomeContent({
                 estimate={activeEstimate}
                 displayLevel={holdingsDisplayLevel}
                 items={holdingsDisplayItems}
+                holdingsProvenance={holdingsProvenance}
+                reportPeriod={reportPeriod}
                 lookthroughAvailable={lookthroughAvailable}
                 isLoading={holdingsLoading}
                 error={isHoldingsError}

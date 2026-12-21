@@ -24,3 +24,24 @@ export function disclosedRatio(items: FundHoldingsDisplayItem[]) {
   }
   return formatRatio(String(sum))
 }
+
+export interface HoldingsProvenance {
+  kind: 'direct' | 'portfolio_share' | 'target_etf'
+  sourceFundId?: string
+  label: string
+}
+
+export function describeHoldingsProvenance(dataSource?: string): HoldingsProvenance {
+  const source = dataSource?.trim() || ''
+  const portfolioShare = source.match(/^portfolio_share:(\d{6})$/)
+  if (portfolioShare) {
+    return { kind: 'portfolio_share', sourceFundId: portfolioShare[1], label: `同基金份额披露持仓（${portfolioShare[1]}）` }
+  }
+
+  const targetETF = source.match(/^target_etf:(\d{6})$/)
+  if (targetETF) {
+    return { kind: 'target_etf', sourceFundId: targetETF[1], label: `目标 ETF 持仓（${targetETF[1]}）` }
+  }
+
+  return { kind: 'direct', label: '基金自身披露持仓' }
+}

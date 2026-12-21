@@ -246,12 +246,6 @@ func (r *FundResolver) ResolveHoldingsWithFallback(ctx context.Context, fundID s
 		return r.resolvePortfolioShareHoldings(ctx, sourceCode)
 	}
 
-	if !IsFeederFund(fundName) {
-		if sibling, ok := r.resolveMatchingPortfolioShare(ctx, fundID, fundName); ok {
-			return sibling, nil
-		}
-	}
-
 	allowSearchFallback := IsFeederFund(fundName)
 	if allowSearchFallback {
 		log.Printf("🔍 Fund %s (%s) is a feeder fund with no direct holdings, attempting to resolve target ETF...", fundID, fundName)
@@ -323,44 +317,6 @@ func (r *FundResolver) ResolveHoldingsWithFallback(ctx context.Context, fundID s
 	return HoldingsResolution{Holdings: holdings, SourceFundID: targetCode, SourceKind: HoldingsSourceTargetETF}, nil
 }
 
-func (r *FundResolver) resolveMatchingPortfolioShare(ctx context.Context, fundID, fundName string) (HoldingsResolution, bool) {
-	baseName, shareClass := splitPortfolioShareClass(fundName)
-	if baseName == "" || shareClass == "" || r.fundRepo == nil {
-		return HoldingsResolution{}, false
-	}
-
-	sourceFund, err := r.fundRepo.GetFundByID(ctx, fundID)
-	if err != nil || sourceFund == nil {
-		return HoldingsResolution{}, false
-	}
-	sourceCompany := normalizeFundName(sourceFund.Company)
-	candidates, err := r.fundRepo.SearchFunds(ctx, baseName, 20)
-	if err != nil {
-		return HoldingsResolution{}, false
-	}
-	for _, candidate := range candidates {
-		if candidate == nil || candidate.ID == fundID {
-			continue
-		}
-		candidateBase, candidateClass := splitPortfolioShareClass(candidate.Name)
-		if candidateBase != baseName || candidateClass == "" || candidateClass == shareClass {
-			continue
-		}
-		candidateCompany := normalizeFundName(candidate.Company)
-		if sourceCompany != "" && candidateCompany != "" && sourceCompany != candidateCompany {
-			continue
-		}
-		resolution, err := r.resolvePortfolioShareHoldings(ctx, candidate.ID)
-		if err != nil {
-			continue
-		}
-		if hasEffectiveHoldings(resolution.Holdings) || resolution.WarmupScheduled {
-			return resolution, true
-		}
-	}
-	return HoldingsResolution{}, false
-}
-
 func (r *FundResolver) resolvePortfolioShareHoldings(ctx context.Context, sourceCode string) (HoldingsResolution, error) {
 	result := HoldingsResolution{SourceFundID: sourceCode, SourceKind: HoldingsSourcePortfolioShare}
 	holdings, err := r.fundRepo.GetFundHoldings(ctx, sourceCode)
@@ -382,22 +338,6 @@ func (r *FundResolver) resolvePortfolioShareHoldings(ctx context.Context, source
 	}
 	result.WarmupScheduled = r.dataLoader.ScheduleEnsureFundData(sourceCode)
 	return result, nil
-}
-
-func splitPortfolioShareClass(name string) (string, string) {
-	value := strings.TrimSpace(name)
-	if value == "" {
-		return "", ""
-	}
-	for _, suffix := range []string{"A", "B", "C", "D", "E", "F", "I"} {
-		for _, pattern := range []string{suffix, suffix + "类", "（" + suffix + "）", "(" + suffix + ")"} {
-			if strings.HasSuffix(value, pattern) {
-				value = strings.TrimSpace(strings.TrimSuffix(value, pattern))
-				return normalizeFundName(value), suffix
-			}
-		}
-	}
-	return normalizeFundName(value), ""
 }
 
 func (r *FundResolver) getCachedMapping(ctx context.Context, feederCode string) (*database.FundMapping, error) {

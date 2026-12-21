@@ -2,22 +2,20 @@ import Link from 'next/link'
 import { ArrowUpRight } from 'lucide-react'
 import type { FundEstimate, FundHoldingsDisplayItem } from '@/hooks/use-fund-data'
 import { disclosedRatio, estimateRatio, holdingNumber } from '@/lib/fund-coverage'
-import { formatReportPeriod } from '@/lib/fund-observation'
 import { cn } from '@/lib/utils'
 
 interface ValuationBasisProps {
   fundId: string
   estimate?: FundEstimate
   items: FundHoldingsDisplayItem[]
+  reportPeriod?: string
   targetLayer: boolean
   auction: boolean
   holdingsStatus: string
   estimateStatus: string
 }
 
-export function ValuationBasis({ fundId, estimate, items, targetLayer, auction, holdingsStatus, estimateStatus }: ValuationBasisProps) {
-  const periods = new Set(items.map(item => item.reporting_period).filter(Boolean))
-  const period = periods.size > 1 ? '多个报告期' : formatReportPeriod(items.find(item => item.reporting_period)?.reporting_period || '')
+export function ValuationBasis({ fundId, estimate, items, reportPeriod, targetLayer, auction, holdingsStatus, estimateStatus }: ValuationBasisProps) {
   const count = auction || targetLayer ? items.length : estimate?.holding_details?.length
   const unavailable = auction || targetLayer ? holdingsStatus : estimateStatus
   const ratio = estimateRatio(estimate)
@@ -25,7 +23,7 @@ export function ValuationBasis({ fundId, estimate, items, targetLayer, auction, 
   const metrics = [
     [targetLayer ? '追踪目标数' : '重仓股覆盖', count ? count + (targetLayer ? ' 个' : ' 只') : unavailable],
     targetLayer ? ['目标层级', '下一层目标'] : ['持仓占比', weight ?? unavailable],
-    ['披露报告期', items.length ? period : holdingsStatus],
+    ['披露报告期', reportPeriod ?? (items.length ? '未提供' : holdingsStatus)],
   ]
   return (
     <section aria-label="估值依据" className="min-w-0 rounded-2xl border border-[var(--card-border)] bg-[var(--card-bg)] p-4 sm:p-6">

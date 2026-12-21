@@ -367,6 +367,15 @@ func TestLoadTimeSeriesInputsUsesPortfolioShareHoldings(t *testing.T) {
 	}
 
 	service := NewValuationService(repo, noopQuoteProvider{}, noopCacheRepository{})
+	originalShareSource, hadShareSource := verifiedPortfolioShareSources["323456"]
+	verifiedPortfolioShareSources["323456"] = "323457"
+	t.Cleanup(func() {
+		if hadShareSource {
+			verifiedPortfolioShareSources["323456"] = originalShareSource
+		} else {
+			delete(verifiedPortfolioShareSources, "323456")
+		}
+	})
 	service.SetFundResolver(&FundResolver{fundRepo: repo})
 	fund, resolution, err := service.loadTimeSeriesInputs(ctx, "323456")
 	if err != nil {

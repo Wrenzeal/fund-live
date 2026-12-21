@@ -52,6 +52,8 @@ interface IntradayChartProps {
     isHistorical?: boolean
     session?: string
     officialClose?: OfficialCloseInfo
+    siblingEstimateSource?: string
+    estimateDisclosurePeriod?: string
     className?: string
 }
 
@@ -345,6 +347,8 @@ export function IntradayChart({
     displayDate,
     isHistorical = false,
     officialClose,
+    siblingEstimateSource,
+    estimateDisclosurePeriod,
     className
 }: IntradayChartProps) {
     const { isTrading } = useMarketTradingState()
@@ -449,6 +453,13 @@ export function IntradayChart({
                     )}
                 </div>
             </div>
+
+            {!isHistorical && !isCallAuction && siblingEstimateSource && (
+                <p className="mb-3 text-xs leading-5 text-theme-secondary">
+                    当前估值参考：{siblingEstimateSource}
+                    {estimateDisclosurePeriod && ` · 披露报告期：${estimateDisclosurePeriod}`}
+                </p>
+            )}
 
             <div className="h-56 sm:h-64">
                 {isCallAuction ? (

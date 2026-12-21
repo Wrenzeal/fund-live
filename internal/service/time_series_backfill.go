@@ -199,6 +199,12 @@ func (s *ValuationServiceImpl) backfillTimeSeries(ctx context.Context, fundID st
 		}
 		return nil, fmt.Errorf("%w: NAV unavailable for %s", ErrFundNoEffectiveHoldings, fundID)
 	}
+	if resolution.SourceKind == HoldingsSourcePortfolioShare && !hasEffectiveHoldings(resolution.Holdings) {
+		if resolution.WarmupScheduled {
+			return nil, ErrFundDataWarmupInProgress
+		}
+		return nil, fmt.Errorf("%w: no disclosed holdings for portfolio share %s", ErrFundNoEffectiveHoldings, resolution.SourceFundID)
+	}
 	if fund.NetAssetVal.IsZero() && resolution.WarmupScheduled {
 		return nil, ErrFundDataWarmupInProgress
 	}

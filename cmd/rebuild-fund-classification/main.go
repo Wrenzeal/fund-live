@@ -134,15 +134,18 @@ func resolveClassificationHoldings(
 	}
 
 	if !hasEffectiveHoldingsLocal(holdings) && resolver != nil {
-		resolvedHoldings, holdingsSource, resolveErr := resolver.GetHoldingsWithFallback(ctx, fundID, fund.Name)
+		resolution, resolveErr := resolver.ResolveHoldingsWithFallback(ctx, fundID, fund.Name)
 		if resolveErr != nil {
 			return nil, "", resolveErr
 		}
-		if hasEffectiveHoldingsLocal(resolvedHoldings) {
-			if holdingsSource != "" && holdingsSource != fundID {
+		if hasEffectiveHoldingsLocal(resolution.Holdings) {
+			holdings = resolution.Holdings
+			switch resolution.SourceKind {
+			case service.HoldingsSourceTargetETF:
 				source = service.SectorSourceTargetETFFallback
+			case service.HoldingsSourcePortfolioShare:
+				source = service.SectorSourcePortfolioShare
 			}
-			holdings = resolvedHoldings
 		}
 	}
 

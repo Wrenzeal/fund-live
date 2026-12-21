@@ -272,3 +272,45 @@ func TestFundDataLoaderScheduleEnsureFundDataPersistsInBackground(t *testing.T) 
 		t.Fatalf("SaveHoldings() calls = %d, want 1", repo.saveHoldingsCalls)
 	}
 }
+
+func TestFundDataLoaderBacksOffAfterSuccessfulEmptyHoldingsFetch(t *testing.T) {
+	repo := newCountingPersistFundRepository()
+	fetcher := &stubFundDataFetcher{
+		fund: &domain.Fund{
+			ID:          "777777",
+			Name:        "尚未披露持仓基金",
+			Type:        "hybrid",
+			NetAssetVal: decimal.RequireFromString("1.0000"),
+		},
+	}
+	loader := NewFundDataLoaderWithFetcher(repo, fetcher, time.Minute, time.Second)
+
+	if !loader.ScheduleEnsureFundData("777777") {
+		t.Fatalf("initial ScheduleEnsureFundData() = false, want true")
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		loader.warmMu.Lock()
+		finished := len(loader.warming) == 0
+		failedAt := loader.warmFailures["777777"]
+		loader.warmMu.Unlock()
+		if finished && !failedAt.IsZero() {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	loader.warmMu.Lock()
+	finished := len(loader.warming) == 0
+	failedAt := loader.warmFailures["777777"]
+	loader.warmMu.Unlock()
+	if !finished || failedAt.IsZero() {
+		t.Fatalf("empty holdings fetch did not finish in a failed state")
+	}
+	if loader.ScheduleEnsureFundData("777777") {
+		t.Fatalf("ScheduleEnsureFundData() retried within the cooldown")
+	}
+	if fetcher.calls != 1 {
+		t.Fatalf("fetcher calls = %d, want 1 during cooldown", fetcher.calls)
+	}
+}

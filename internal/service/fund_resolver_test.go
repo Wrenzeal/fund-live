@@ -410,6 +410,15 @@ func TestFundResolverUsesPortfolioShareFallbackForMissingDirectDisclosure(t *tes
 	}
 
 	resolver := &FundResolver{fundRepo: repo}
+	originalShareSource, hadShareSource := verifiedPortfolioShareSources["123456"]
+	verifiedPortfolioShareSources["123456"] = "123457"
+	t.Cleanup(func() {
+		if hadShareSource {
+			verifiedPortfolioShareSources["123456"] = originalShareSource
+		} else {
+			delete(verifiedPortfolioShareSources, "123456")
+		}
+	})
 	resolution, err := resolver.ResolveHoldingsWithFallback(ctx, "123456", "示例科技混合C")
 	if err != nil {
 		t.Fatalf("ResolveHoldingsWithFallback() error = %v", err)

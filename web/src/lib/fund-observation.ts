@@ -52,6 +52,14 @@ export function formatReportPeriod(value: string) {
   return date === '未提供' ? value || date : date
 }
 
+export function summarizeReportPeriods(items: { reporting_period?: string }[]) {
+  const periods = new Set(items.flatMap(({ reporting_period }) => {
+    const period = reporting_period?.trim()
+    return period ? [formatReportPeriod(period)] : []
+  }))
+  return periods.size > 1 ? '多个报告期' : periods.values().next().value
+}
+
 export function observationSourceUrl(value: string) {
   try {
     const url = new URL(value)

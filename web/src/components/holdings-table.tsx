@@ -1,6 +1,6 @@
 'use client'
 
-import { disclosedRatio, estimateRatio } from '@/lib/fund-coverage'
+import { disclosedRatio, estimateRatio, type HoldingsProvenance } from '@/lib/fund-coverage'
 import { useMemo } from 'react'
 import { formatPercent, formatCurrency, formatRatio, cn } from '@/lib/utils'
 import { TrendingUp, TrendingDown, Minus } from 'lucide-react'
@@ -11,6 +11,8 @@ interface HoldingsTableProps {
     estimate?: FundEstimate
     displayLevel?: 'stock_layer' | 'target_layer'
     items?: FundHoldingsDisplayItem[]
+    holdingsProvenance?: HoldingsProvenance
+    reportPeriod?: string
     lookthroughAvailable?: boolean
     isLoading?: boolean
     error?: boolean
@@ -35,6 +37,8 @@ export function HoldingsTable({
     estimate,
     displayLevel = 'stock_layer',
     items: displayItems = [],
+    holdingsProvenance,
+    reportPeriod,
     lookthroughAvailable = false,
     isLoading = false,
     error = false,
@@ -105,6 +109,12 @@ export function HoldingsTable({
                                 ? `集合竞价中，已展示 ${rows.length} 只固定持仓信息`
                                 : `已披露 ${rows.length} 只，估值贡献以实际行情覆盖为准`}
                     </p>
+                    {holdingsProvenance && (displayLevel === 'stock_layer' || holdingsProvenance.kind === 'target_etf') && (
+                        <p className="mt-1 text-xs leading-5 text-theme-secondary">
+                            {displayLevel === 'target_layer' ? '底层持仓来源：' : '持仓来源：'}{holdingsProvenance.label}
+                            {reportPeriod && ` · 披露报告期：${reportPeriod}`}
+                        </p>
+                    )}
                 </div>
                 <span className="text-xs text-theme-muted sm:text-right">
                     {displayLevel === 'target_layer'
