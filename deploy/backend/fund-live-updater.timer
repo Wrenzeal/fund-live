@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for FundLive backend updates every five minutes
+
+[Timer]
+OnActiveSec=2min
+OnUnitActiveSec=5min
+AccuracySec=1s
+Unit=fund-live-updater.service
+
+[Install]
+WantedBy=timers.target

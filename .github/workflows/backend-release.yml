@@ -1,0 +1,110 @@
+name: Backend release
+
+on:
+  pull_request:
+    paths:
+      - 'cmd/**'
+      - 'internal/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'scripts/sql/**'
+      - 'scripts/build-backend-release.sh'
+      - 'deploy/backend/**'
+      - '.github/workflows/backend-release.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'cmd/**'
+      - 'internal/**'
+      - 'go.mod'
+      - 'go.sum'
+      - 'scripts/sql/**'
+      - 'scripts/build-backend-release.sh'
+      - 'deploy/backend/**'
+      - '.github/workflows/backend-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - name: Test update, failover and bootstrap without touching a live service
+        run: |
+          bash -n deploy/backend/install.sh
+          bash -n scripts/build-backend-release.sh
+          systemd-analyze verify --man=no deploy/backend/fund-live-updater.{service,timer}
+          python3 -B -m unittest discover -s deploy/backend -v
+      - name: Check Go code
+        run: |
+          go test -mod=readonly ./...
+          go vet -mod=readonly ./...
+          go mod verify
+      - name: Package binaries and separate, manually installed updater
+        run: |
+          bash scripts/build-backend-release.sh dist
+          tar -C deploy/backend -czf dist/fund-live-updater.tar.gz install.sh updater.py fund-live-updater.service fund-live-updater.timer
+          cd dist
+          sha256sum -c SHA256SUMS
+          sha256sum fund-live-updater.tar.gz
+          tar -xOf fund-live-backend-linux-amd64.tar.gz manifest.json | jq -e '.commit == env.GITHUB_SHA and .release_id == env.GITHUB_RUN_ID'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: fund-live-linux-${{ github.run_id }}
+          path: dist/
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.repository == 'Wrenzeal/fund-live'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: fund-live-linux-${{ github.run_id }}
+          path: dist
+      - name: Attest both archives on a clean hosted runner
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        id: attest
+        with:
+          subject-path: 'dist/*.tar.gz'
+          create-storage-record: false
+      - name: Verify as a tokenless client, then publish complete assets
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          cp "$BUNDLE" provenance.json
+          for file in *.tar.gz; do
+            env -u GH_TOKEN gh attestation verify "$file" --bundle provenance.json \
+              --repo "$GITHUB_REPOSITORY" --source-ref refs/heads/main --source-digest "$GITHUB_SHA" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/backend-release.yml" \
+              --deny-self-hosted-runners --predicate-type https://slsa.dev/provenance/v1
+          done
+          tag="backend-${GITHUB_RUN_ID}-${GITHUB_SHA}"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "FundLive Backend ${GITHUB_SHA:0:12} · ${GITHUB_RUN_ID}" \
+            --notes "Linux amd64 · commit $GITHUB_SHA. The updater is installed separately. No SQL, config or secrets included." \
+            fund-live-backend-linux-amd64.tar.gz SHA256SUMS provenance.json fund-live-updater.tar.gz

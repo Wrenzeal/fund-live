@@ -1,19 +1,15 @@
-name: deploy-self-hosted
+name: Legacy frontend or isolated Lean worker (manual only)
 
 on:
   workflow_dispatch:
     inputs:
       deploy_target:
-        description: "Deploy backend, frontend, quant worker, or all services"
+        description: "Backend moved to Backend release. Legacy manual targets only."
         required: true
-        default: "both"
         type: choice
         options:
-          - backend
           - frontend
           - quant
-          - both
-          - all
       frontend_release_label:
         description: "Optional frontend release label (defaults to timestamp)"
         required: false
@@ -24,8 +20,12 @@ on:
         default: false
         type: boolean
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main' && vars.ENABLE_LEGACY_DEPLOY == 'true'
     runs-on: self-hosted
     steps:
       - name: Checkout
@@ -57,16 +57,8 @@ jobs:
           npm run lint
           npm run build
 
-      - name: Deploy backend
-        if: ${{ inputs.deploy_target == 'backend' || inputs.deploy_target == 'both' || inputs.deploy_target == 'all' }}
-        env:
-          BACKEND_SERVICE_NAME: ${{ vars.BACKEND_SERVICE_NAME || 'fund-live-backend' }}
-          BACKEND_HEALTHCHECK_URL: ${{ vars.BACKEND_HEALTHCHECK_URL || 'http://127.0.0.1:13896/health' }}
-          BACKEND_BINARY_RELATIVE_PATH: ${{ vars.BACKEND_BINARY_RELATIVE_PATH || 'target/bin/fund-live-backend' }}
-        run: ./scripts/deploy-backend.sh
-
       - name: Deploy frontend
-        if: ${{ inputs.deploy_target == 'frontend' || inputs.deploy_target == 'both' || inputs.deploy_target == 'all' }}
+        if: ${{ inputs.deploy_target == 'frontend' }}
         env:
           FRONTEND_ROOT: ${{ vars.FRONTEND_ROOT || '/var/www/fund-live' }}
           FRONTEND_PM2_NAME: ${{ vars.FRONTEND_PM2_NAME || 'fund-live-frontend' }}
@@ -78,5 +70,5 @@ jobs:
         run: ./scripts/deploy-frontend.sh
 
       - name: Deploy Lean worker
-        if: ${{ inputs.deploy_target == 'quant' || inputs.deploy_target == 'all' }}
+        if: ${{ inputs.deploy_target == 'quant' }}
         run: ./scripts/deploy-lean-worker.sh

@@ -260,14 +260,8 @@ func main() {
 
 	// Health check endpoint
 	router.GET("/health", func(c *gin.Context) {
-		c.JSON(200, gin.H{
-			"status":           "ok",
-			"timestamp":        time.Now().Unix(),
-			"service":          "FundLive API",
-			"version":          "2026.11.03-holding-opening",
-			"storage_mode":     storageMode,
-			"email_code_login": emailCodeHealthStatus(c.Request.Context(), authConfig.EmailCodeEnabled, authService),
-		})
+		emailStatus := emailCodeHealthStatus(c.Request.Context(), authConfig.EmailCodeEnabled, authService)
+		c.JSON(http.StatusOK, healthResponse(storageMode, emailStatus))
 	})
 
 	// API v1 routes

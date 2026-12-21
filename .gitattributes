@@ -1,0 +1,5 @@
+/deploy/backend/*.py text eol=lf
+/deploy/backend/*.sh text eol=lf
+/deploy/backend/*.service text eol=lf
+/deploy/backend/*.timer text eol=lf
+/scripts/build-backend-release.sh text eol=lf

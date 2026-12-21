@@ -1,0 +1,30 @@
+[Unit]
+Description=Verify and update the FundLive backend
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Root needs access to the system manager to restart the API, not its credentials.
+User=root
+Group=root
+ExecStart=/usr/bin/python3 -I /usr/local/lib/fund-live/updater.py update
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+Environment=HOME=/var/cache/fund-live-updater GH_CONFIG_DIR=/var/cache/fund-live-updater/gh TMPDIR=/var/cache/fund-live-updater
+Environment=GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 GH_NO_EXTENSION_UPDATE_NOTIFIER=1
+UnsetEnvironment=GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST
+UMask=0077
+CacheDirectory=fund-live-updater
+CacheDirectoryMode=0700
+ProtectSystem=strict
+ReadWritePaths=/opt/fund-live /var/cache/fund-live-updater
+ProtectHome=yes
+InaccessiblePaths=-/etc/fund-live -/etc/service-infra -/var/lib/fund-live -/tmp -/var/tmp -/dev/shm
+NoExecPaths=/opt/fund-live /var/cache/fund-live-updater
+NoNewPrivileges=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+SystemCallFilter=~@mount
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
