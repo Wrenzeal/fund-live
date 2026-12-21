@@ -512,6 +512,8 @@ func normalizeAnalysisBasis(source string) (string, string) {
 	switch strings.TrimSpace(source) {
 	case SectorSourceTargetETFFallback:
 		return FundAnalysisTypeTrackedETF, "目标ETF口径"
+	case SectorSourcePortfolioShare:
+		return FundAnalysisTypeDirectHoldings, "同基金份额披露持仓口径"
 	case SectorSourceQDIIHoldings:
 		return FundAnalysisTypeQDIIHoldings, "QDII持仓口径"
 	default:

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net/url"
 	"os"
 	"sync"
 	"time"
@@ -174,9 +175,17 @@ func (s *CrawlService) fetchFundInfo(ctx context.Context, fundCode string) (*dom
 	return fund, nil
 }
 
+func buildHoldingsURL(fundCode string, year int) string {
+	period := "year=&month="
+	if year > 0 {
+		period = fmt.Sprintf("year=%d&month=", year)
+	}
+	return fmt.Sprintf("https://fundf10.eastmoney.com/FundArchivesDatas.aspx?type=jjcc&code=%s&topline=10&%s&rt=%d", url.QueryEscape(fundCode), period, time.Now().UnixNano())
+}
+
 // fetchHoldings fetches top 10 holdings from Eastmoney.
 func (s *CrawlService) fetchHoldings(ctx context.Context, fundCode string) ([]domain.StockHolding, error) {
-	url := fmt.Sprintf("http://fundf10.eastmoney.com/FundArchivesDatas.aspx?type=jjcc&code=%s&topline=10", fundCode)
+	url := buildHoldingsURL(fundCode, 0)
 
 	resp, err := s.client.R().
 		SetContext(ctx).
@@ -228,7 +237,7 @@ func (s *CrawlService) fetchHoldings(ctx context.Context, fundCode string) ([]do
 
 // FetchHoldingsByYear fetches multi-period holdings for a single year keyed by reporting period.
 func (s *CrawlService) FetchHoldingsByYear(ctx context.Context, fundCode string, year int) (map[string][]domain.StockHolding, error) {
-	url := fmt.Sprintf("http://fundf10.eastmoney.com/FundArchivesDatas.aspx?type=jjcc&code=%s&topline=10&year=%d", fundCode, year)
+	url := buildHoldingsURL(fundCode, year)
 
 	resp, err := s.client.R().
 		SetContext(ctx).

@@ -18,9 +18,11 @@ import (
 const (
 	SectorSourceDirectHoldings    = "direct_holdings"
 	SectorSourceTargetETFFallback = "target_etf_fallback"
+	SectorSourcePortfolioShare    = "portfolio_share_holdings"
 	SectorSourceQDIIHoldings      = "qdii_holdings"
 	ThemeSourceDirectHoldings     = "direct_holdings"
 	ThemeSourceTargetETFFallback  = "target_etf_fallback"
+	ThemeSourcePortfolioShare     = "portfolio_share_holdings"
 	ThemeSourceQDIIHoldings       = "qdii_holdings"
 
 	SectorConfidenceHigh   = "high"

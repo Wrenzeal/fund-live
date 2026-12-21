@@ -162,54 +162,56 @@ func floorToFiveMinute(now, minimum time.Time) time.Time {
 	return floored
 }
 
-func (s *ValuationServiceImpl) loadTimeSeriesInputs(ctx context.Context, fundID string) (*domain.Fund, []domain.StockHolding, string, bool, error) {
+func (s *ValuationServiceImpl) loadTimeSeriesInputs(ctx context.Context, fundID string) (*domain.Fund, HoldingsResolution, error) {
 	fund, err := s.fundRepo.GetFundByID(ctx, fundID)
 	if err != nil {
-		return nil, nil, fundID, false, fmt.Errorf("failed to get fund: %w", err)
+		return nil, HoldingsResolution{}, fmt.Errorf("failed to get fund: %w", err)
 	}
 	if fund == nil {
-		return nil, nil, fundID, false, fmt.Errorf("fund not found: %s", fundID)
+		return nil, HoldingsResolution{}, fmt.Errorf("fund not found: %s", fundID)
 	}
-
-	holdingsSource := fundID
 	holdings, err := s.fundRepo.GetFundHoldings(ctx, fundID)
 	if err != nil {
-		return nil, nil, fundID, false, fmt.Errorf("failed to get holdings: %w", err)
+		return nil, HoldingsResolution{}, fmt.Errorf("failed to get holdings: %w", err)
 	}
-
-	fund, holdings, warmupScheduled := useCachedFundDataOrScheduleWarmup(s.dataLoader, fundID, fund, holdings)
-
+	fund, holdings, warming := useCachedFundDataOrScheduleWarmup(s.dataLoader, fundID, fund, holdings)
+	resolution := HoldingsResolution{Holdings: holdings, SourceFundID: fundID, SourceKind: HoldingsSourceDirect, WarmupScheduled: warming}
 	if !hasEffectiveHoldings(holdings) && s.fundResolver != nil {
-		holdings, holdingsSource, err = s.fundResolver.GetHoldingsWithFallback(ctx, fundID, fund.Name)
+		fallback, err := s.fundResolver.ResolveHoldingsWithFallback(ctx, fundID, fund.Name)
 		if err != nil {
-			log.Printf("⚠️ Feeder fund resolution for time series failed for %s: %v", fundID, err)
+			log.Printf("Holdings resolution for time series failed for %s: %v", fundID, err)
+		} else {
+			resolution = fallback
+			resolution.WarmupScheduled = resolution.WarmupScheduled || warming
 		}
 	}
-
-	return fund, holdings, holdingsSource, warmupScheduled, nil
+	return fund, resolution, nil
 }
 
 func (s *ValuationServiceImpl) backfillTimeSeries(ctx context.Context, fundID string, targetDate time.Time) ([]domain.TimeSeriesPoint, error) {
-	fund, holdings, holdingsSource, warmupScheduled, err := s.loadTimeSeriesInputs(ctx, fundID)
+	fund, resolution, err := s.loadTimeSeriesInputs(ctx, fundID)
 	if err != nil {
 		return nil, err
 	}
-
-	if fund.NetAssetVal.IsZero() && warmupScheduled {
+	if !fund.NetAssetVal.IsPositive() && resolution.SourceKind == HoldingsSourcePortfolioShare {
+		if resolution.WarmupScheduled {
+			return nil, ErrFundDataWarmupInProgress
+		}
+		return nil, fmt.Errorf("%w: NAV unavailable for %s", ErrFundNoEffectiveHoldings, fundID)
+	}
+	if fund.NetAssetVal.IsZero() && resolution.WarmupScheduled {
 		return nil, ErrFundDataWarmupInProgress
 	}
-
-	if !hasEffectiveHoldings(holdings) {
-		if holdingsSource != fundID && holdingsSource != "" {
-			return s.buildDirectInstrumentTimeSeries(ctx, fund, holdingsSource, targetDate)
+	if !hasEffectiveHoldings(resolution.Holdings) {
+		if resolution.SourceKind == HoldingsSourceTargetETF && resolution.SourceFundID != "" {
+			return s.buildDirectInstrumentTimeSeries(ctx, fund, resolution.SourceFundID, targetDate)
 		}
-		if warmupScheduled {
+		if resolution.WarmupScheduled && resolution.SourceKind == HoldingsSourcePortfolioShare {
 			return nil, ErrFundDataWarmupInProgress
 		}
 		return nil, fmt.Errorf("%w: no holdings available to build intraday time series for %s", ErrFundNoEffectiveHoldings, fundID)
 	}
-
-	return s.buildWeightedTimeSeries(ctx, fund, holdings, targetDate)
+	return s.buildWeightedTimeSeries(ctx, fund, resolution.Holdings, targetDate)
 }
 
 func (s *ValuationServiceImpl) buildWeightedTimeSeries(ctx context.Context, fund *domain.Fund, holdings []domain.StockHolding, targetDate time.Time) ([]domain.TimeSeriesPoint, error) {

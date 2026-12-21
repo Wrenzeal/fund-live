@@ -7,6 +7,7 @@ import (
 
 	"github.com/RomaticDOG/fund/internal/crawler"
 	"github.com/RomaticDOG/fund/internal/domain"
+	"github.com/RomaticDOG/fund/internal/repository"
 	"github.com/shopspring/decimal"
 )
 
@@ -333,5 +334,55 @@ func TestAlignAfterHoursTimeSeriesWithEstimateReplacesClosingPoint(t *testing.T)
 	}
 	if got != "2.9477" {
 		t.Fatalf("closing point = %s, want 2.9477 based on current estimate chain", got)
+	}
+}
+
+func TestLoadTimeSeriesInputsUsesPortfolioShareHoldings(t *testing.T) {
+	ctx := context.Background()
+	repo := repository.NewMemoryFundRepository()
+	if err := repo.SaveFund(ctx, &domain.Fund{
+		ID:          "323456",
+		Name:        "示例芯片混合C",
+		Company:     "示例基金公司",
+		Type:        "hybrid",
+		NetAssetVal: decimal.RequireFromString("1.2000"),
+	}); err != nil {
+		t.Fatalf("SaveFund(C) error = %v", err)
+	}
+	if err := repo.SaveFund(ctx, &domain.Fund{
+		ID:      "323457",
+		Name:    "示例芯片混合A",
+		Company: "示例基金公司",
+		Type:    "hybrid",
+	}); err != nil {
+		t.Fatalf("SaveFund(A) error = %v", err)
+	}
+	if err := repo.SaveHoldings(ctx, "323457", []domain.StockHolding{{
+		StockCode:    "688003",
+		StockName:    "示例半导体",
+		Exchange:     domain.ExchangeSH,
+		HoldingRatio: decimal.RequireFromString("7.50"),
+	}}); err != nil {
+		t.Fatalf("SaveHoldings(A) error = %v", err)
+	}
+
+	service := NewValuationService(repo, noopQuoteProvider{}, noopCacheRepository{})
+	service.SetFundResolver(&FundResolver{fundRepo: repo})
+	fund, resolution, err := service.loadTimeSeriesInputs(ctx, "323456")
+	if err != nil {
+		t.Fatalf("loadTimeSeriesInputs() error = %v", err)
+	}
+	holdings, source, warmup := resolution.Holdings, resolution.SourceFundID, resolution.WarmupScheduled
+	if fund == nil || fund.ID != "323456" {
+		t.Fatalf("fund = %+v, want C share", fund)
+	}
+	// The loader may also warm the target share itself; effective A-share holdings
+	// must still be returned immediately and the warmup must not block backfill.
+	_ = warmup
+	if source != "323457" {
+		t.Fatalf("holdings source = %q, want 323457", source)
+	}
+	if len(holdings) != 1 || holdings[0].StockCode != "688003" {
+		t.Fatalf("holdings = %+v, want A-share disclosed holdings", holdings)
 	}
 }
