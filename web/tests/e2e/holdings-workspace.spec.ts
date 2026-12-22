@@ -1,6 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
 
-async function mockHoldings(page: Page, options: { empty?: boolean; pending?: boolean; partial?: boolean; missingPrevious?: boolean; mixedDates?: boolean; fail?: boolean; delay?: number } = {}) {
+const compactNavPoints = [
+  { date: '2026-10-27', net_asset_val: '127.4007', daily_return: '0.01' },
+  { date: '2026-10-28', net_asset_val: '127.4809', daily_return: '0.06' },
+  { date: '2026-10-29', net_asset_val: '127.6204', daily_return: '0.11' },
+  { date: '2026-10-30', net_asset_val: '127.5302', daily_return: '-0.07' },
+]
+
+async function mockHoldings(page: Page, options: { empty?: boolean; pending?: boolean; partial?: boolean; missingPrevious?: boolean; mixedDates?: boolean; compactNavHistory?: typeof compactNavPoints; fail?: boolean; delay?: number } = {}) {
   const writes: { path: string; body: unknown }[] = []
   let added = false
   const fund = (id: string) => ({ id, name: id === '000001' ? '测试稳健基金' : '测试成长基金', type: 'hybrid', company: '测试基金公司', manager: '测试经理', nav: '2.4', scale: '0', updated_at: '2026-11-02T08:00:00Z' })
@@ -29,6 +36,20 @@ async function mockHoldings(page: Page, options: { empty?: boolean; pending?: bo
     }
     if (path.endsWith('/user/watchlist/groups') || path.includes('/holdings/transactions') || path.includes('/announcements')) return ok([])
     if (path.endsWith('/fund/search')) return ok([fund('000001')])
+    if (path.endsWith('/history/fund') && options.compactNavHistory) {
+      return ok({
+        '000001': {
+          fund_id: '000001',
+          days: 15,
+          points: options.compactNavHistory.map(point => ({
+            ...point,
+            fund_id: '000001',
+            accum_val: '140.0000',
+            created_at: `${point.date}T12:00:00Z`,
+          })),
+        },
+      })
+    }
     const match = path.match(/\/fund\/(\d{6})(?:\/(\w+))?$/)
     if (match) {
       const [, id, endpoint] = match
@@ -55,6 +76,74 @@ test('holds market value and fund list together and keeps pricing choice explici
   await expect(summary.getByText(/预估仅供参考/)).toBeVisible()
   await page.getByRole('button', { name: '官方净值', exact: true }).click()
   await expect(summary.getByText('¥2,000.00', { exact: true })).toBeVisible()
+})
+
+for (const [layout, viewport] of [
+  ['desktop', { width: 1440, height: 1000 }],
+  ['narrow mobile', { width: 360, height: 900 }],
+] as const) {
+  test(`compact official NAV keeps small changes readable on ${layout}`, async ({ page }, testInfo) => {
+    await page.setViewportSize(viewport)
+    await page.addInitScript(() => localStorage.setItem('fund-ui-preferences-v1', JSON.stringify({ themeType: 'classic', viewMode: 'professional' })))
+    await mockHoldings(page, { compactNavHistory: compactNavPoints })
+    await page.goto('/holdings')
+    const row = page.getByTestId('holding-aggregate-row').filter({
+      has: page.getByRole('heading', { name: '测试稳健基金', exact: true }),
+    })
+    await row.getByRole('button', { name: '查看 测试稳健基金 明细' }).click()
+    await row.getByText('近 15 日官方净值', { exact: true }).click()
+
+    // Check the stroke before the labelling contract so the old flat line fails here.
+    const stroke = 'path.recharts-area-curve, path.recharts-line-curve'
+    const legacyCompatibleCurve = row.locator(stroke)
+    await expect(legacyCompatibleCurve).toBeVisible()
+    await expect.poll(() => legacyCompatibleCurve.evaluate(path => (path as SVGPathElement).getBBox().height), {
+      message: 'Official NAV stroke should span more than 12 SVG units vertically',
+    }).toBeGreaterThan(12)
+
+    const chart = page.getByLabel('近 15 日官方净值走势', { exact: true })
+    await expect(chart).toHaveCount(1)
+    await expect(chart).toBeVisible()
+    await expect(chart).toContainText(/区间净值变化\s*[：:]?\s*\+0\.10%/)
+    await expect(chart).toContainText(/最新日涨跌\s*[：:]?\s*-0\.07%/)
+
+    const navTicks = chart.locator('.recharts-yAxis-tick-labels .recharts-cartesian-axis-tick-value')
+    await expect.poll(() => navTicks.count()).toBeGreaterThanOrEqual(2)
+    const tickValues = (await navTicks.allTextContents()).map(text => Number(text.trim()))
+    expect(new Set(tickValues).size).toBeGreaterThanOrEqual(2)
+    for (const value of tickValues) {
+      expect(value).toBeGreaterThan(127)
+      expect(value).toBeLessThan(128)
+    }
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width)
+
+    const curve = chart.locator(stroke)
+    await curve.scrollIntoViewIfNeeded()
+    const bounds = (await curve.boundingBox())!
+    for (const [index, point] of compactNavPoints.entries()) {
+      const offset = bounds.width * index / (compactNavPoints.length - 1)
+      // Stay just inside the plot at each end; the four fixture dates are equally spaced.
+      await page.mouse.move(bounds.x + Math.max(10, Math.min(offset, bounds.width - 10)), bounds.y + bounds.height / 2)
+      await expect(chart.getByText(point.date, { exact: true })).toBeInViewport()
+      await expect(chart.getByText(`净值 ${point.net_asset_val}`, { exact: true })).toBeInViewport()
+      const daily = Number(point.daily_return)
+      await expect(chart.getByText(`日涨跌 ${daily > 0 ? '+' : ''}${daily.toFixed(2)}%`, { exact: true })).toBeInViewport()
+    }
+    await page.mouse.move(0, 0)
+    await chart.screenshot({ path: testInfo.outputPath(`official-nav-${viewport.width}.png`), animations: 'disabled' })
+  })
+}
+
+test('compact official NAV does not draw a trend for a single published value', async ({ page }) => {
+  await mockHoldings(page, { compactNavHistory: compactNavPoints.slice(0, 1) })
+  await page.goto('/holdings')
+  const row = page.getByTestId('holding-aggregate-row').filter({ has: page.getByRole('heading', { name: '测试稳健基金', exact: true }) })
+  await row.getByRole('button', { name: '查看 测试稳健基金 明细' }).click()
+  await row.getByText('近 15 日官方净值', { exact: true }).click()
+  const chart = row.getByRole('region', { name: '近 15 日官方净值走势' })
+  await expect(chart.getByText('区间净值变化').locator('..')).toContainText('--')
+  await expect(chart.locator('.recharts-area-dot')).toBeVisible()
+  await expect(chart.locator('.recharts-area-curve')).toHaveCount(0)
 })
 
 test('different NAV dates stay visible alongside the amount', async ({ page }) => {

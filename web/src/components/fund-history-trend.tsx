@@ -63,7 +63,7 @@ function formatNav(value?: number) {
   return value.toFixed(4)
 }
 
-function formatPercent(value?: number) {
+function formatPercent(value: number | null) {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     return '--'
   }
@@ -80,14 +80,12 @@ function HistoryTrendTooltip({ active, payload }: HistoryTrendTooltipProps) {
     return null
   }
 
-  const isUp = point.dailyReturn !== null && point.dailyReturn > 0
-
   return (
     <div className="rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)]/95 px-3 py-2 text-xs shadow-none backdrop-blur-xl">
       <div className="font-semibold text-theme-primary">{point.date}</div>
       <div className="mt-1 text-theme-secondary">净值 {formatNav(point.nav)}</div>
-      <div className={cn('mt-1 font-semibold', !point.dailyReturn ? 'text-theme-secondary' : isUp ? 'text-up' : 'text-down')}>
-        日涨跌 {point.dailyReturn === null ? '--' : formatPercent(point.dailyReturn)}
+      <div className={cn('mt-1 font-semibold', !point.dailyReturn ? 'text-theme-secondary' : point.dailyReturn > 0 ? 'text-up' : 'text-down')}>
+        日涨跌 {formatPercent(point.dailyReturn)}
       </div>
     </div>
   )
@@ -109,12 +107,16 @@ export function FundHistoryTrend({
   const last = data[data.length - 1]
   const change = first && last && first.nav !== 0 ? ((last.nav - first.nav) / first.nav) * 100 : 0
   const isPositive = change >= 0
-  const stroke = isPositive ? 'var(--accent-up)' : 'var(--accent-down)'
+  const stroke = compact && !change ? 'var(--text-secondary)' : isPositive ? 'var(--accent-up)' : 'var(--accent-down)'
   const reactID = useId().replace(/:/g, '')
   const gradientID = `fund-history-trend-${reactID}-${compact ? 'compact' : 'full'}-${isPositive ? 'up' : 'down'}`
   const minNav = data.length > 0 ? Math.min(...data.map((point) => point.nav)) : 0
   const maxNav = data.length > 0 ? Math.max(...data.map((point) => point.nav)) : 0
-  const domainPadding = Math.max((maxNav - minNav) * 0.18, 0.002)
+  // Keep actual NAV units, with a minimum window so unchanged or near-flat NAVs stay readable.
+  const minPadding = compact ? Math.max(minNav * 0.0005, 0.0002) : 0.002
+  const domainPadding = Math.max((maxNav - minNav) * 0.18, minPadding)
+  const domainMin = Math.max(0, minNav - domainPadding)
+  const domainMax = maxNav + domainPadding
 
   if (data.length === 0) {
     return (
@@ -133,7 +135,23 @@ export function FundHistoryTrend({
   }
 
   return (
-    <section aria-label={compact ? undefined : title || '官方净值走势'} className={cn('relative overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)]/40', compact ? 'h-20 p-0' : 'p-5 md:p-6', className)}>
+    <section aria-label={title || (compact ? `近 ${days} 日官方净值走势` : '官方净值走势')} className={cn('relative overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)]/40', !compact && 'p-5 md:p-6', className)}>
+      {compact && (
+        <dl className="grid grid-cols-2 gap-3 border-b border-[var(--card-border)] px-3 py-2.5 sm:flex sm:gap-8 sm:px-4">
+          <div>
+            <dt className="text-xs text-theme-secondary">区间净值变化</dt>
+            <dd className={cn('mt-0.5 font-semibold tabular-nums', data.length < 2 || !change ? 'text-theme-primary' : isPositive ? 'text-up' : 'text-down')}>
+              {formatPercent(data.length > 1 ? change : null)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-theme-secondary">最新日涨跌</dt>
+            <dd className={cn('mt-0.5 font-semibold tabular-nums', !last.dailyReturn ? 'text-theme-primary' : last.dailyReturn > 0 ? 'text-up' : 'text-down')}>
+              {formatPercent(last.dailyReturn)}
+            </dd>
+          </div>
+        </dl>
+      )}
       {!compact && (
         <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -151,49 +169,48 @@ export function FundHistoryTrend({
       )}
       {error && <div role="alert" className="mb-3 text-sm text-theme-secondary">历史净值更新失败，当前显示上次读取的记录。{onRetry && <button type="button" onClick={onRetry} className="ml-2 min-h-11 underline underline-offset-4">重试历史净值</button>}</div>}
 
-      <div className={cn('w-full', compact ? 'h-20' : 'h-56')}>
+      <div className={cn('w-full', compact ? 'h-36 sm:h-40' : 'h-56')}>
         <ResponsiveContainer width="100%" height="100%" minWidth={compact ? 120 : 240} minHeight={compact ? 72 : 180}>
-          <AreaChart data={data} margin={compact ? { top: 10, right: 0, bottom: 0, left: 0 } : { top: 10, right: 8, bottom: 0, left: 0 }}>
+          <AreaChart data={data} margin={compact ? { top: 10, right: 20, bottom: 0, left: 6 } : { top: 10, right: 8, bottom: 0, left: 0 }}>
             <defs>
               <linearGradient id={gradientID} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="5%" stopColor={stroke} stopOpacity={compact ? 0.30 : 0.36} />
+                <stop offset="5%" stopColor={stroke} stopOpacity={compact ? 0.18 : 0.36} />
                 <stop offset="95%" stopColor={stroke} stopOpacity={0.02} />
               </linearGradient>
             </defs>
-            {!compact && <CartesianGrid stroke="var(--card-border)" strokeDasharray="3 5" vertical={false} opacity={0.72} />}
-            {!compact && (
-              <XAxis
-                dataKey="shortDate"
-                tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-                tickLine={false}
-                axisLine={false}
-                minTickGap={24}
-              />
-            )}
-            {!compact && (
-              <YAxis
-                width={48}
-                tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-                tickLine={false}
-                axisLine={false}
-                domain={[minNav - domainPadding, maxNav + domainPadding]}
-                tickFormatter={(value) => Number(value).toFixed(3)}
-              />
-            )}
+            <CartesianGrid stroke="var(--card-border)" strokeDasharray="3 5" vertical={false} opacity={0.72} />
+            <XAxis
+              dataKey="shortDate"
+              tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
+              tickLine={false}
+              axisLine={false}
+              minTickGap={compact ? 32 : 24}
+              interval={compact ? 'preserveStartEnd' : undefined}
+            />
+            <YAxis
+              width={compact ? 'auto' : 48}
+              tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
+              tickLine={false}
+              axisLine={false}
+              tickCount={compact ? 4 : undefined}
+              domain={[domainMin, domainMax]}
+              tickFormatter={(value) => Number(value).toFixed(compact ? 4 : 3)}
+            />
             {!compact && first && <ReferenceLine y={first.nav} stroke="var(--text-muted)" strokeDasharray="4 6" opacity={0.42} />}
             <Tooltip
-              cursor={!compact ? { stroke: 'var(--text-muted)', strokeDasharray: '3 5', opacity: 0.45 } : false}
+              cursor={{ stroke: 'var(--text-muted)', strokeDasharray: '3 5', opacity: 0.45 }}
               content={<HistoryTrendTooltip />}
               wrapperStyle={{ outline: 'none' }}
               offset={12}
             />
             <Area
-              type="monotone"
+              type={compact ? 'linear' : 'monotone'}
               dataKey="nav"
+              baseValue={compact ? domainMin : undefined}
               stroke={stroke}
               fill={`url(#${gradientID})`}
               strokeWidth={compact ? 2 : 2.4}
-              dot={false}
+              dot={compact && data.length === 1 ? { r: 3, fill: stroke } : false}
               activeDot={{
                 r: compact ? 3 : 4,
                 fill: stroke,
