@@ -1,25 +1,8 @@
 import type { Metadata } from "next";
-import { Geist, Noto_Sans_SC, JetBrains_Mono } from "next/font/google";
 import { GlobalAnnouncementDialog } from "@/components/global-announcement-dialog";
 import { UIPreferencesSync } from "@/components/ui-preferences-sync";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL, SOCIAL_IMAGE, isSearchIndexingEnabled } from "@/lib/site-metadata";
 import "./globals.css";
-
-const geist = Geist({
-  variable: "--font-geist",
-  subsets: ["latin"],
-});
-
-const notoSansSC = Noto_Sans_SC({
-  variable: "--font-noto-sans-sc",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-mono",
-  subsets: ["latin"],
-});
 
 const browserTitle = "涨了多少 FundLive｜基金估值、公告与持仓观察";
 
@@ -69,9 +52,7 @@ export default function RootLayout({
         <link rel="alternate icon" href="/favicon.ico" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
       </head>
-      <body
-        className={`${geist.variable} ${notoSansSC.variable} ${jetbrainsMono.variable} antialiased`}
-      >
+      <body className="antialiased">
         <UIPreferencesSync />
         <script
           id="website-structured-data"
