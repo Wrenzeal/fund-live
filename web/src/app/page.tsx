@@ -7,6 +7,7 @@ import { useMarketStatus, getSessionLabel, formatTimeUntil } from '@/hooks/use-m
 import { useUIPreferences } from '@/hooks/use-ui-preferences'
 import { useCurrentUser } from '@/hooks/use-auth'
 import { useUserWatchlistGroups, type WatchlistFundEntry } from '@/hooks/use-user-portfolio'
+import { BrandHome } from '@/components/brand-home'
 import { EstimateCard } from '@/components/estimate-card'
 import Link from 'next/link'
 import { FundSectorCard } from '@/components/fund-sector-card'
@@ -35,7 +36,7 @@ const MINIMAL_WATCHLIST_BATCH_SIZE = 4
 
 export default function Home() {
   return (
-    <Suspense fallback={<HomeContent initialFundId={DEFAULT_FUND_ID} hasExplicitFundParam={false} />}>
+    <Suspense fallback={<BrandHome />}>
       <HomeWithSearchParams />
     </Suspense>
   )
@@ -45,6 +46,12 @@ function HomeWithSearchParams() {
   const searchParams = useSearchParams()
   const explicitFundId = searchParams.get('fund')?.trim() || ''
   const requestedFundId = explicitFundId || DEFAULT_FUND_ID
+  const { user } = useCurrentUser()
+  const { viewMode } = useUIPreferences()
+
+  if (!explicitFundId && (!user || viewMode !== 'minimal')) {
+    return <BrandHome userId={user?.id} />
+  }
 
   return (
     <HomeContent
@@ -193,7 +200,7 @@ function HomeContent({
   // 切换基金时使用 transition 避免阻塞
   const handleFundSelect = (fundId: string) => {
     if (shouldShowMinimalWatchlist) setViewMode('professional')
-    if (fundId === displayFundId && !selectionError) return
+    if (fundId === displayFundId && !selectionError && hasExplicitFundSelection) return
 
     setHasExplicitFundSelection(true)
 

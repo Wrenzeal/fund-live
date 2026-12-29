@@ -3,45 +3,45 @@
 /* FundLive: night terminal, warm paper and high contrast. Theme IDs remain compatible with saved preferences. */
 :root, [data-theme="dark"] {
   color-scheme: dark;
-  --background: #0b100e;
-  --foreground: #edf2e9;
-  --card-bg: #121a16;
-  --surface-subtle: #19231d;
-  --card-border: #2a382e;
+  --background: #111520;
+  --foreground: #f4f3ec;
+  --card-bg: #191e2a;
+  --surface-subtle: #222938;
+  --card-border: #343d4b;
   --card-shadow: none;
   --popover-shadow: 0 12px 28px rgba(0, 0, 0, .24);
-  --text-primary: #edf2e9;
-  --text-secondary: #b3beb1;
-  --text-muted: #9caa9e;
-  --text-placeholder: #9caa9e;
-  --accent-primary: #c8ef72;
-  --accent-soft: #27341e;
+  --text-primary: #f4f3ec;
+  --text-secondary: #c0c5cf;
+  --text-muted: #a2aab9;
+  --text-placeholder: #a2aab9;
+  --accent-primary: #d4ff72;
+  --accent-soft: #303a25;
   --on-accent: #11170b;
   --accent-secondary: #e4b86f;
   --accent-up: #ee9c90;
-  --accent-down: #91c98f;
+  --accent-down: #65d7bc;
   --warning: #efc876;
   --warning-soft: #352c1b;
   --danger-soft: #3c2925;
-  --success-soft: #213421;
-  --input-bg: #151e19;
-  --input-border: #354339;
-  --input-focus: #c8ef72;
-  --overlay-bg: #061009;
+  --success-soft: #173530;
+  --input-bg: #202633;
+  --input-border: #414b5b;
+  --input-focus: #d4ff72;
+  --overlay-bg: #0b0e15;
 }
 [data-theme="classic"] {
   color-scheme: light;
-  --background: #eef2e9;
-  --foreground: #202b26;
-  --card-bg: #fbfcf7;
-  --surface-subtle: #e8ede2;
-  --card-border: #d8dfd2;
+  --background: #f7f6f1;
+  --foreground: #111520;
+  --card-bg: #fffefa;
+  --surface-subtle: #eeeee8;
+  --card-border: #d9dbd8;
   --card-shadow: none;
   --popover-shadow: 0 12px 28px rgba(23, 37, 27, .12);
-  --text-primary: #202b26;
-  --text-secondary: #58665e;
-  --text-muted: #54634f;
-  --text-placeholder: #54634f;
+  --text-primary: #111520;
+  --text-secondary: #485263;
+  --text-muted: #556071;
+  --text-placeholder: #556071;
   --accent-primary: #4b6d31;
   --accent-soft: #e6eed8;
   --on-accent: #ffffff;
@@ -59,21 +59,21 @@
 }
 [data-theme="cyber"] {
   color-scheme: dark;
-  --background: #0d1510;
+  --background: #080c15;
   --foreground: #ffffff;
-  --card-bg: #151f18;
-  --surface-subtle: #233027;
-  --card-border: #506056;
+  --card-bg: #101725;
+  --surface-subtle: #1c2637;
+  --card-border: #617089;
   --text-primary: #ffffff;
-  --text-secondary: #c0cdc3;
-  --text-muted: #b0bfb4;
-  --text-placeholder: #b0bfb4;
-  --accent-primary: #d2f07b;
+  --text-secondary: #d6dfed;
+  --text-muted: #c6cddd;
+  --text-placeholder: #c6cddd;
+  --accent-primary: #d4ff72;
   --accent-soft: #2c391d;
   --on-accent: #11170b;
-  --input-bg: #151f18;
-  --input-border: #657b6b;
-  --input-focus: #d2f07b;
+  --input-bg: #101725;
+  --input-border: #77869c;
+  --input-focus: #d4ff72;
 }
 
 @theme inline {
@@ -872,3 +872,44 @@ textarea::selection {
 .fund-search-trigger.search-primary:hover { filter: brightness(1.06); }
 .research-anchor-nav { top: var(--research-header, 7rem); scrollbar-width: thin; }
 .research-workspace .research-target { scroll-margin-top: calc(var(--research-header, 7rem) + 4.75rem); }
+
+[data-theme="classic"] .brand-tile { fill: #111520; }
+[data-theme="classic"] .brand-strokes { stroke: #d4ff72; }
+
+/* Home entry. The illustrated panel keeps its ink-and-lime print in paper mode. */
+.home-search > button {
+  min-height: 3.75rem;
+  padding: .45rem .45rem .45rem 1rem;
+  gap: .75rem;
+  color: var(--text-secondary);
+  font-size: .9375rem;
+  background: var(--card-bg);
+  border: 1px solid var(--input-border);
+  border-radius: 1.125rem;
+}
+.home-search > button:hover { border-color: var(--accent-primary); }
+.home-comparison {
+  --print-lime: #d4ff72;
+  --input-focus: var(--print-lime);
+  background: #191f30;
+  border-color: var(--card-border);
+  color: #c9d0e2;
+}
+.home-comparison > div:first-child > span, .home-comparison a:hover { color: var(--print-lime); }
+.home-comparison h2, .home-comparison table { color: #fffefa; }
+.compare-picker > button {
+  min-width: 0;
+  min-height: 3.125rem;
+  padding: 0 .75rem;
+  border-radius: .875rem;
+  justify-content: center;
+  gap: .45rem;
+  font-weight: 600;
+  font-size: .9375rem;
+  background: var(--print-lime);
+  color: #111520;
+}
+.compare-picker > button:hover { background: #e4ffa6; }
+@media (max-width: 380px) {
+  .home-search > button, .compare-picker > button { font-size: .8125rem; gap: .3rem; padding-inline: .4rem; }
+}

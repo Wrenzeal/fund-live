@@ -124,9 +124,10 @@ test.describe('authentication and navigation', () => {
     await mockAppApi(page)
     await page.goto('/')
 
-    await expect(page.getByRole('link', { name: '自选' })).toBeVisible()
-    await expect(page.getByRole('link', { name: '持仓' })).toBeVisible()
-    await expect(page.getByRole('link', { name: '观察', exact: true })).toBeVisible()
+    const nav = page.getByRole('navigation', { name: '主要页面' })
+    for (const name of ['自选', '持仓', '观察']) {
+      await expect(nav.getByRole('link', { name, exact: true })).toBeVisible()
+    }
   })
 
   test('does not request scoring or backtests from the production homepage', async ({ page }) => {
@@ -263,7 +264,7 @@ test.describe('authentication and navigation', () => {
 
   test('keeps manual refresh and the account menu accessible on smaller screens', async ({ page }) => {
     await mockAppApi(page, 'authenticated')
-    await page.goto('/')
+    await page.goto('/?fund=005827')
     const header = page.getByRole('banner').first()
     for (const width of [1440, 1024, 390, 320]) {
       await page.setViewportSize({ width, height: 820 })

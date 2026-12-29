@@ -12,7 +12,9 @@ interface FundSearchProps {
     onSelect: (fundId: string) => void
     currentFundId?: string
     className?: string
-    variant?: 'icon' | 'toolbar' | 'primary'
+    variant?: 'icon' | 'toolbar' | 'primary' | 'custom'
+    children?: React.ReactNode
+    ariaLabel?: string
 }
 
 type SearchableFund = {
@@ -31,7 +33,7 @@ const SAMPLE_FUNDS = [
     { id: '320007', name: '诺安成长' },
 ]
 
-export function FundSearch({ onSelect, currentFundId, className, variant = 'icon' }: FundSearchProps) {
+export function FundSearch({ onSelect, currentFundId, className, variant = 'icon', ariaLabel, children }: FundSearchProps) {
     const [inputValue, setInputValue] = useState('')
     const [isMounted, setIsMounted] = useState(false)
     const [overlayVisible, setOverlayVisible] = useState(false)
@@ -156,16 +158,16 @@ export function FundSearch({ onSelect, currentFundId, className, variant = 'icon
                 onClick={openSearch}
                 aria-keyshortcuts={variant === 'toolbar' ? '/' : undefined}
                 className={cn(
-                    'fund-search-trigger group inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border',
+                    variant === 'custom' ? 'inline-flex w-full items-center' : 'fund-search-trigger group inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border',
                     'transition-colors duration-160',
                     variant === 'toolbar' && 'lg:w-52 lg:justify-start lg:gap-2 lg:px-3',
                     variant === 'primary' && 'search-primary h-12 w-full justify-between px-4 font-semibold',
                     overlayVisible && 'ring-2 ring-[var(--input-focus)]/35'
                 )}
-                aria-label="搜索基金代码或名称"
+                aria-label={ariaLabel ?? '搜索基金代码或名称'}
                 title="搜索基金"
             >
-                <Search aria-hidden="true" className="h-5 w-5" />
+                {variant === 'custom' ? children : <Search aria-hidden="true" className="h-5 w-5" />}
                 {variant === 'toolbar' && <>
                     <span className="hidden text-sm lg:inline">搜索基金</span>
                     <kbd aria-hidden="true" className="ml-auto hidden rounded border border-[var(--card-border)] px-1.5 text-xs lg:inline">/</kbd>

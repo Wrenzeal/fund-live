@@ -1,11 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" role="img" aria-label="涨了多少">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="涨了多少">
   <title>涨了多少</title>
+  <rect width="32" height="32" rx="10" fill="#d4ff72"/>
   <path
-    d="M22 12h-4l-3 9L9 3 6 12H2"
-    fill="none"
-    stroke="#0ea5e9"
-    stroke-width="2.4"
-    stroke-linecap="round"
-    stroke-linejoin="round"
+    d="M6 8.5C16.5 8.5 15.5 23.5 26 23.5M6 16H26M6 23.5C16.5 23.5 15.5 8.5 26 8.5"
+    fill="none" stroke="#111520" stroke-width="3" stroke-linecap="round"
   />
 </svg>

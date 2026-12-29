@@ -74,6 +74,15 @@ test('minimal auction cards retain distinct fund identities', async ({ page }) =
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
 })
 
+test('opening the first minimal watchlist card lands on that fund rather than returning to the brand entry', async ({ page }) => {
+  await mockAuction(page, { minimal: true })
+  await page.goto('/')
+  await page.getByRole('button', { name: `查看 ${names['005827']} 详情` }).click()
+  await expect(page).toHaveURL('/?fund=005827')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('基金估值')
+  await expect(page.getByText('近 30 日官方净值', { exact: true })).toBeVisible()
+})
+
 test('history failure is recoverable and never described as unpublished NAV', async ({ page }) => {
   const pageErrors: string[] = []
   page.on('pageerror', error => pageErrors.push(error.message))

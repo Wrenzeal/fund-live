@@ -2,13 +2,18 @@ import type { Metadata } from 'next'
 
 export const SITE_URL = 'https://fund.wrenzeal.top'
 export const SITE_NAME = '涨了多少 · FundLive'
-export const SITE_DESCRIPTION = 'FundLive（涨了多少）提供基金盘中估值、自选与持仓管理、公开公告观察和市场研究；区分实时预估与官方净值，并展示数据来源和覆盖范围。页面数据仅供观察，不构成投资建议。'
+export const SITE_DESCRIPTION = '涨了多少 · FundLive 支持免登录查基金、区分盘中估值与官方净值、对比同一报告期的已披露重仓股，也可管理自选与持仓、查看基金公告和市场研究。仅供观察，不构成投资建议。'
 
 export function isSearchIndexingEnabled() {
   return process.env.SEO_NOINDEX !== 'true' && (!process.env.VERCEL_ENV || process.env.VERCEL_ENV === 'production')
 }
 
-export const SOCIAL_IMAGE = { url: '/opengraph-image', width: 1200, height: 630, alt: 'FundLive — fund estimates, disclosures and research' }
+export const SOCIAL_IMAGE = {
+  url: '/opengraph-image',
+  width: 1200,
+  height: 630,
+  alt: `${SITE_NAME}｜不止涨了多少，更要知道为什么。`,
+}
 
 // Next.js replaces nested metadata objects rather than deeply merging them.
 export function publicPageMetadata(title: string, description: string, path: string): Metadata {

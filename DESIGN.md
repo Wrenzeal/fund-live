@@ -4,7 +4,7 @@
 - Status: Active
 - Workspace redesign started: 2026-12-14
 - Primary product surfaces: Fund home `/`, fund observations `/observations` and `/observations/[fundId]`, holdings `/holdings`, watchlist `/watchlist`, market research `/research`, issues, and product announcements.
-- Current scope: FundLive 2.0 with task-oriented, responsive workspaces. See [product review and acceptance criteria](docs/workspace-redesign.md). Old fund analysis detail/rankings URLs redirect to observations; scoring and Lean remain compatibility/research internals, not production decision UI.
+- Current scope: [FundLive 3.0 brand rollout](docs/fundlive-brand-roadmap.md), first slice on top of the existing 2.0 workspaces. See [product review and acceptance criteria](docs/workspace-redesign.md). Old fund analysis detail/rankings URLs redirect to observations; scoring and Lean remain compatibility/research internals, not production decision UI.
 - Evidence reviewed:
   - `web/src/app/page.tsx`, `web/src/components/valuation-basis.tsx`
   - `web/src/app/watchlist/page.tsx`, `web/src/app/holdings/page.tsx`
@@ -17,6 +17,8 @@
   - `README.md`, `CHANGELOG.md`, `todo_list.md`, `.omx/context/current-state.md`, `.omx/context/features.md`, `.omx/context/conventions.md`
 
 ## Brand
+- 涨了多少 · FundLive — 不止涨了多少，更要知道为什么。 The brand entry at `/` leads with search, watchlist or recent shortcuts, and an anonymous two-fund comparison. Do not load a default valuation or private ledger for this entry. An explicit `/?fund=代码` uses the existing fund workspace. Signed-in minimal mode retains its watchlist grid.
+- The three crossing ribbons are illustrative identity artwork, not performance or money flows. Replace the illustration with a plain comparison once both funds are selected. Show individual disclosed weights, date and actual sample sizes. Never infer a full portfolio or a zero match from missing, indirect, unmatched or mixed-period disclosure.
 - Personality: A confident, editorial market terminal: precise and data-dense, with a distinctive night-surface / signal-lime identity. It should feel energetic and crafted without imitating a broker order screen or implying certainty.
 - Trust signals: Evidence-first summaries, visible data freshness, source/coverage limitations, conservative wording for quantitative observations.
 - Avoid: Generic SaaS card grids, neon on every surface, decorative motion that delays data, duplicated explanation blocks, investment-command wording, dense long-text walls, and layout grids that overflow on medium screens.
@@ -90,12 +92,12 @@
 - Authentication UX should explain password requirements before submission; backend remains the source of truth and must return generic login failures plus explicit rate-limit feedback.
 
 ## Visual language
-- Color: The refreshed primary direction is a deep night terminal with restrained organic signal green and warm amber: dark canvas #0B100E, panel #121A16, lime signal #C8EF72. The `classic` preference remains a warm paper/sage alternative (canvas #EEF2E9, panel #FBFCF7, accent #4B6D31); `cyber` remains a higher-contrast dark variant. Red-up/green-down remain independent from brand color; warnings use an amber semantic token. Primary actions pair accent with --on-accent. Use gradients, glow, and ambient color only as low-area hierarchy cues (for example the page opening frame), never as a substitute for contrast or meaning.
+- Color: The refreshed primary direction is a midnight navy with lime actions: dark canvas #111520, panel #191E2A, lime signal #D4FF72. The `classic` preference remains a warm paper/sage alternative (canvas #F7F6F1, panel #FFFEFA, accent #4B6D31); `cyber` remains a higher-contrast dark variant. Red-up/green-down remain independent from brand color; warnings use an amber semantic token. Primary actions pair accent with --on-accent. Use gradients, glow, and ambient color only as low-area hierarchy cues (for example the page opening frame), never as a substitute for contrast or meaning.
 - Typography: Existing Geist / Noto Sans SC sans stack, restrained semibold titles, 14–16px operational copy, 12px provenance, 36–48px primary financial values and tabular numbers. Supporting text has explicit contrast tokens; large type does not make all labels bold.
 - Spacing/layout rhythm: Product pages can expand to a 1600px working canvas at wide viewports, while copy and financial reading columns stay bounded. Use 5–6 unit vertical section rhythm and avoid too many four-column grids on content-heavy panels.
 - Shape/radius/elevation: Use rounded, clearly bounded workspaces (roughly 12–22px) for page-level groupings, with tighter 8–12px controls and nested surfaces. Opaque surfaces and borders establish data hierarchy; reserve stronger elevation/blur for navigation overlays and focused hero treatments. Keep the header compact. Reserve the diagonal pattern for the main estimate and never decorate chart data.
 - Motion: Keep functional transitions for menus, loading, submission and states. ScrollReveal remains a compatibility layout wrapper and does not animate product-data entry; research chart lazy activation is separate. Respect reduced motion, and verify theme contrast after finite color transitions settle.
-- Imagery/iconography: Lucide icons identify primary destinations and major workspace tasks; icons clarify semantics rather than decorate every line. Use the custom line-and-arrow mark and Chinese name from `BrandMark`. Browser titles use stable, route-specific metadata; do not animate or rewrite document.title after hydration. Social previews use the generated 1200×630 FundLive image and shared OG/Twitter metadata.
+- Imagery/iconography: Lucide icons identify primary destinations and major workspace tasks; icons clarify semantics rather than decorate every line. Use the custom three-stroke crossing mark and Chinese name from `BrandMark`. Browser titles use stable, route-specific metadata; do not animate or rewrite document.title after hydration. Social previews use the generated 1200×630 FundLive image and shared OG/Twitter metadata.
 
 ## Components
 - Existing components to reuse:
