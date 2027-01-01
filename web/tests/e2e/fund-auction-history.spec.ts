@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { readabilityIssues } from '../helpers/readability'
 
 const names: Record<string, string> = { '005827': '易方达蓝筹精选混合', '003095': '中欧医疗健康混合' }
 
@@ -158,7 +159,7 @@ test('open trading still shows intraday estimates alongside official history', a
 test('auction identity and history remain readable on desktop and mobile', async ({ page }, testInfo) => {
   await mockAuction(page)
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  for (const [width, theme] of [[1440, 'classic'], [390, 'dark']] as const) {
+  for (const [width, theme] of [[1440, 'classic'], [390, 'dark'], [320, 'cyber']] as const) {
     await page.addInitScript(value => localStorage.setItem('fund-ui-preferences-v1', JSON.stringify({ themeType: value, viewMode: 'professional' })), theme)
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/?fund=005827')
@@ -168,6 +169,7 @@ test('auction identity and history remain readable on desktop and mobile', async
     await page.getByText('近 30 日官方净值', { exact: true }).scrollIntoViewIfNeeded()
     const historyPanel = page.getByText('近 30 日官方净值', { exact: true }).locator('xpath=ancestor::section[1]')
     await expect(historyPanel.locator('.recharts-area-curve')).toBeVisible()
+    await expect.poll(() => readabilityIssues(page, '[aria-label="官方净值区间"] button')).toEqual([])
     await historyPanel.screenshot({ path: testInfo.outputPath(`history-${theme}-${width}.png`), animations: 'disabled' })
     await page.evaluate(() => window.scrollTo(0, 0))
     await page.screenshot({ path: testInfo.outputPath(`auction-${theme}-${width}.png`), fullPage: true, animations: 'disabled' })
@@ -221,4 +223,46 @@ test('intraday slots follow Beijing time and the largest drag stays visible', as
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
     await page.screenshot({ path: testInfo.outputPath(`valuation-${width}.png`), animations: 'disabled' })
   }
+})
+
+test('switching NAV periods uses the requested window without leaking the previous series', async ({ page }) => {
+  await mockAuction(page, { session: 'morning' })
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.route('**/fund/005827/history?days=90', route => route.fulfill({ json: { success: true, data: {
+    fund_id: '005827', days: 90, points: [{ date: '2026-11-02', net_asset_val: '2.3489', daily_return: '1.27' }],
+  } } }))
+  await page.route('**/fund/005827/history?days=180', route => route.fulfill({ json: { success: true, data: {
+    fund_id: '003095', days: 180, points: [{ date: '2026-11-02', net_asset_val: '9.9999' }],
+  } } }))
+  await page.goto('/?fund=005827')
+  const ranges = page.getByRole('group', { name: '官方净值区间' })
+  await expect(page.getByText('+7.14%', { exact: true })).toBeVisible()
+  await ranges.getByRole('button', { name: '90 日' }).click()
+  await expect(page.getByText('近 90 日官方净值', { exact: true })).toBeVisible()
+  await expect(page.getByText('最新净值').locator('..')).toContainText('2.3489')
+  await expect(ranges.getByRole('button', { name: '90 日' })).toBeFocused()
+  await expect(page.getByText('区间变化').locator('..')).toContainText('--')
+  await expect(page.getByText('+7.14%', { exact: true })).toHaveCount(0)
+  await ranges.getByRole('button', { name: '180 日' }).click()
+  await expect(page.getByText('历史净值暂时无法读取', { exact: true })).toBeVisible()
+  await expect(page.getByText('9.9999')).toHaveCount(0)
+  await ranges.getByRole('button', { name: '30 日' }).click()
+  await expect(page.getByText('+7.14%', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('a repeating warming response keeps retrying until disclosure arrives', async ({ page }) => {
+  await mockAuction(page)
+  let reads = 0
+  await page.route('**/fund/005827/holdings', async route => {
+    reads++
+    const warming = reads <= 2
+    const fund = { id: '005827', name: names['005827'] }
+    const display_items = warming ? [] : [{ item_type: 'stock', code: '600001', name: '测试持仓', holding_ratio: '7.56', reporting_period: '2026-09-30' }]
+    await route.fulfill({ json: { success: true, data: { fund, holdings: [], display_items }, meta: { cache_status: warming ? 'warming' : '' } } })
+  })
+  await page.goto('/?fund=005827')
+  const basis = page.getByRole('region', { name: '估值依据' })
+  await expect(basis).toContainText('7.56%', { timeout: 16000 })
+  expect(reads).toBe(3)
 })

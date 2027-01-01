@@ -253,6 +253,8 @@ test('partial official coverage compares only the priced market value and its co
   await expect(summary.getByText('¥1,200.00', { exact: true })).toBeVisible()
   await expect(summary.getByText('+¥200.00', { exact: true })).toBeVisible()
   await expect(summary.getByText(/已计价 1\/2 笔/)).toBeVisible()
+  await expect(summary.getByRole('meter', { name: '持仓计价进度' })).toHaveAttribute('aria-valuenow', '1')
+  await expect(summary.getByRole('meter')).toHaveAttribute('aria-valuemax', '2')
   await page.getByRole('button', { name: '分笔明细' }).click()
   await expect(page.getByTestId('holding-detail-row').nth(1).getByText('¥880.00', { exact: true })).toHaveCount(0)
 })

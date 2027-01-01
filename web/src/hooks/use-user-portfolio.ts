@@ -501,9 +501,9 @@ export function useHoldingEstimateMetrics(aggregates: HoldingAggregateEntry[]) {
 }
 
 export function useUserWatchlistGroups(userID: string | null) {
-  const { data: watchlistGroups = [], isLoading: isWatchlistLoading, error: groupsError, mutate: mutateWatchlistGroups } = useSWR<WatchlistGroup[]>(
-    userID ? `${API_BASE_URL}/api/v1/user/watchlist/groups` : null,
-    fetcher,
+  const { data: watchlistGroups = [], isLoading: isWatchlistLoading, error: groupsError, mutate: mutateWatchlistGroups } = useSWR(
+    userID ? [`${API_BASE_URL}/api/v1/user/watchlist/groups`, userID] as const : null,
+    ([url]) => fetcher<WatchlistGroup[]>(url),
     {
       revalidateOnFocus: false,
       dedupingInterval: 5000,
@@ -596,6 +596,19 @@ export function useWatchlistWorkspace(userID: string | null) {
   }
 }
 
+// Share the current positions only. Opening the home page must not request the transaction ledger.
+export function useHoldingSnapshot(userID: string | null) {
+  return useSWR(
+    userID ? [`${API_BASE_URL}/api/v1/user/holdings`, userID] as const : null,
+    ([url]) => fetcher<HoldingsResponse>(url),
+    {
+      revalidateOnFocus: false,
+      dedupingInterval: 3000,
+      refreshInterval: payload => payload?.items?.some(item => !item.real_metrics_ready || item.real_metrics_stale) ? 5000 : 60000,
+    },
+  )
+}
+
 export function useUserPortfolio(userID: string | null, transactionFilters: HoldingTransactionFilters = {}) {
   const {
     fundID: transactionFundID,
@@ -622,15 +635,7 @@ export function useUserPortfolio(userID: string | null, transactionFilters: Hold
       })
     : null
 
-  const { data: holdingsPayload, isLoading: isHoldingsLoading, error: holdingsError, mutate: mutateHoldings } = useSWR<HoldingsResponse>(
-    userID ? `${API_BASE_URL}/api/v1/user/holdings` : null,
-    fetcher,
-    {
-      revalidateOnFocus: false,
-      dedupingInterval: 3000,
-      refreshInterval: payload => payload?.items?.some(item => !item.real_metrics_ready || item.real_metrics_stale) ? 5000 : 60000,
-    },
-  )
+  const { data: holdingsPayload, isLoading: isHoldingsLoading, error: holdingsError, mutate: mutateHoldings } = useHoldingSnapshot(userID)
 
   const { data: holdingTransactions = [], mutate: mutateHoldingTransactions } = useSWR<HoldingTransactionEntry[]>(
     holdingTransactionsPath,

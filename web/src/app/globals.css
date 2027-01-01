@@ -911,3 +911,40 @@ textarea::selection {
 @media (max-width: 380px) {
   .home-search > button, .compare-picker > button { font-size: .8125rem; gap: .3rem; padding-inline: .4rem; }
 }
+
+/* Keep the mobile navigation out of the measured sticky header. */
+@media (width < 48rem) {
+  html:has(.app-primary-nav) {
+    --app-nav-height: calc(max(56px, 3.75rem) + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: var(--app-nav-height);
+  }
+
+  body > :has(> .app-topbar) {
+    padding-bottom: var(--app-nav-height);
+  }
+
+  .app-primary-nav {
+    position: fixed;
+    inset: auto 0 0;
+    height: var(--app-nav-height);
+    padding: 5px max(.5rem, env(safe-area-inset-right, 0px))
+      calc(5px + env(safe-area-inset-bottom, 0px)) max(.5rem, env(safe-area-inset-left, 0px));
+    border-top: 1px solid var(--card-border);
+    background: var(--card-bg);
+  }
+
+  /* The button's own row keeps the last footer line reachable at scroll end. */
+  .app-topbar ~ button[aria-label="回到顶部"] {
+    position: sticky;
+    z-index: 40;
+    right: auto;
+    bottom: calc(var(--app-nav-height) + 1rem);
+    display: flex;
+    width: fit-content;
+    margin: 0 1rem 1rem auto;
+  }
+
+  body:has([role="dialog"][aria-modal="true"]) .app-primary-nav {
+    visibility: hidden;
+  }
+}

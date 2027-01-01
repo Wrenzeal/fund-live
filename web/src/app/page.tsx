@@ -195,7 +195,8 @@ function HomeContent({
   } = useFundHoldings(displayFundId)
 
   const [manualRefresh, setManualRefresh] = useState(false)
-  const { points: historyPoints, isLoading: isHistoryLoading, error: historyError, mutate: refreshHistory } = useFundHistory(displayFundId, 30)
+  const [historyDays, setHistoryDays] = useState(30)
+  const { points: historyPoints, isLoading: isHistoryLoading, error: historyError, mutate: refreshHistory } = useFundHistory(displayFundId, historyDays)
 
   // 切换基金时使用 transition 避免阻塞
   const handleFundSelect = (fundId: string) => {
@@ -281,7 +282,7 @@ function HomeContent({
   const activeTimeSeries = isCallAuction ? [] : timeSeries
   const activeLastUpdated = activeEstimate?.calculated_at ? new Date(activeEstimate.calculated_at) : null
   const warmupDetailText = isDashboardWarming
-    ? '约 5 秒后自动重试'
+    ? '正在自动重试，等待数据源更新'
     : isCallAuction
       ? '集合竞价中，等待 09:30 开盘后更新基金数据'
       : warmupNotice
@@ -292,12 +293,13 @@ function HomeContent({
   const history = (
     <FundHistoryTrend
       points={historyPoints}
-      days={30}
+      days={historyDays}
+      onDaysChange={setHistoryDays}
       isLoading={isHistoryLoading}
       error={historyError}
       onRetry={() => { void refreshHistory().catch(() => undefined) }}
-      title="近 30 日官方净值"
-      description="每日公布的单位净值，不含盘中估算。"
+      title={`近 ${historyDays} 日官方净值`}
+      description="按最近公布的净值记录计算，不含盘中估算。"
       className="min-w-0 rounded-2xl bg-[var(--card-bg)]"
     />
   )

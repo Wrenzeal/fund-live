@@ -61,10 +61,10 @@ test('brand homepage stays within the viewport on mobile', async ({ page }) => {
   }
 })
 
-test('returning users can resume their first watchlist fund without opening a financial ledger', async ({ page }) => {
+test('returning users can resume their first watchlist fund without fetching transaction history', async ({ page }) => {
   await mockAnonymous(page)
   const requests: string[] = []
-  page.on('request', request => { if (request.url().includes('/user/holdings')) requests.push(request.url()) })
+  page.on('request', request => { if (request.url().includes('/user/holdings/transactions')) requests.push(request.url()) })
   await page.route('**/auth/me', route => route.fulfill({ json: { success: true, data: { user: { id: 'u1', display_name: '测试用户' } } } }))
   await page.route('**/user/watchlist/groups', route => route.fulfill({ json: { success: true, data: [
     { funds: [{ fund_id: '019204', fund: { id: '019204', name: '自选样本' } }] },

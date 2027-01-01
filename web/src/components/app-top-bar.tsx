@@ -35,15 +35,15 @@ export function AppTopBar({ currentFundId, onFundSelect, headerRef, standaloneRe
     <header ref={headerRef} className="app-topbar sticky top-0 z-50 border-b border-[var(--card-border)] bg-[var(--card-bg)]">
       <div className="mx-auto grid w-full max-w-[1600px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-3 py-2 sm:px-5 xl:grid-cols-[auto_1fr_auto] xl:gap-x-8 xl:px-8 xl:py-3">
         <BrandMark compact subtitle="基金数据观察" className="w-fit" />
-        <nav aria-label="主要页面" className="app-primary-nav col-span-2 row-start-2 grid grid-cols-5 gap-1 xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:w-fit">
+        <nav aria-label="主要页面" className="app-primary-nav grid grid-cols-5 gap-1 md:col-span-2 md:row-start-2 xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:w-fit">
           {navItems.map(({ href, label, icon: Icon }) => {
             const active = pathname === href || pathname.startsWith(`${href}/`)
             return (
               <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={cn(
-                'flex min-h-11 items-center justify-center gap-1 rounded-lg text-xs transition-colors max-[380px]:flex-col max-[380px]:gap-0.5 sm:gap-2 sm:text-sm xl:px-4',
+                'flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg text-xs transition-colors md:flex-row md:gap-2 md:text-sm xl:px-4',
                 active ? 'bg-[var(--accent-soft)] font-semibold text-accent' : 'text-theme-secondary hover:bg-[var(--surface-subtle)]',
               )}>
-                <Icon aria-hidden="true" className="h-4 w-4" strokeWidth={active ? 2.3 : 1.8} />{label}
+                <Icon aria-hidden="true" className="size-5 md:size-4" strokeWidth={active ? 2.3 : 1.8} />{label}
               </Link>
             )
           })}

@@ -552,6 +552,30 @@ export function useFundEstimate(fundId: string | null, options?: SWRConfiguratio
     }
 }
 
+// Consecutive warming responses may be identical. Schedule after completion, not just on status changes.
+function useWarmupRefresh(key: string | null, status: string | undefined, mutate: () => Promise<unknown>) {
+    const refresh = useEffectEvent(mutate)
+    useEffect(() => {
+        if (!key || status !== 'warming') return
+        let stopped = false
+        let attempts = 0
+        let timer: number
+        const retry = async () => {
+            if (stopped) return
+            if (!document.hidden && navigator.onLine) {
+                attempts++
+                await refresh().catch(() => undefined) // SWR exposes the error and keeps its last data.
+            }
+            if (!stopped) timer = window.setTimeout(retry, attempts < 3 ? 5000 : attempts < 6 ? 15000 : 60000)
+        }
+        timer = window.setTimeout(retry, 5000)
+        return () => {
+            stopped = true
+            window.clearTimeout(timer)
+        }
+    }, [key, status])
+}
+
 /**
  * useFund - 获取基金基本信息
  */
@@ -567,21 +591,7 @@ export function useFund(fundId: string | null) {
         }
     )
 
-    const triggerRetry = useEffectEvent(() => {
-        void mutate()
-    })
-
-    useEffect(() => {
-        if (data?.meta?.cache_status !== 'warming') {
-            return
-        }
-
-        const timer = window.setTimeout(() => {
-            triggerRetry()
-        }, 5000)
-
-        return () => window.clearTimeout(timer)
-    }, [data?.meta?.cache_status])
+    useWarmupRefresh(swrKey, data?.meta?.cache_status, mutate)
 
     return {
         fund: data?.data,
@@ -607,21 +617,7 @@ export function useFundHoldings(fundId: string | null) {
         }
     )
 
-    const triggerRetry = useEffectEvent(() => {
-        void mutate()
-    })
-
-    useEffect(() => {
-        if (data?.meta?.cache_status !== 'warming') {
-            return
-        }
-
-        const timer = window.setTimeout(() => {
-            triggerRetry()
-        }, 5000)
-
-        return () => window.clearTimeout(timer)
-    }, [data?.meta?.cache_status])
+    useWarmupRefresh(swrKey, data?.meta?.cache_status, mutate)
 
     return {
         mutate,
@@ -779,21 +775,7 @@ function useFundDashboardPayload(fundId: string | null, options?: SWRConfigurati
         }
     )
 
-    const triggerRetry = useEffectEvent(() => {
-        void mutate()
-    })
-
-    useEffect(() => {
-        if (data?.meta?.cache_status !== 'warming') {
-            return
-        }
-
-        const timer = window.setTimeout(() => {
-            triggerRetry()
-        }, 5000)
-
-        return () => window.clearTimeout(timer)
-    }, [data?.meta?.cache_status])
+    useWarmupRefresh(swrKey, data?.meta?.cache_status, mutate)
 
     return {
         payload: data?.data,
@@ -952,7 +934,15 @@ export function useFundHistory(fundId: string | null, days = 30) {
 
     const { data, error, isLoading, isValidating, mutate } = useSWR<{ data: FundHistorySeries; meta?: ResponseMeta }>(
         swrKey,
-        fetchEnvelope,
+        async (url: string) => {
+            const response = await fetchEnvelope<FundHistorySeries>(url)
+            const series = response.data
+            if (!series || series.fund_id !== fundId || series.days !== normalizedDays || !Array.isArray(series.points)
+                || series.points.some(point => !point || (point.fund_id && point.fund_id !== fundId))) {
+                throw new Error('历史净值与请求的基金或区间不符')
+            }
+            return response
+        },
         {
             refreshInterval: shouldRefreshHistory ? FUND_HISTORY_REFRESH_INTERVAL : 0,
             revalidateOnFocus: true,

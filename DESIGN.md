@@ -17,7 +17,7 @@
   - `README.md`, `CHANGELOG.md`, `todo_list.md`, `.omx/context/current-state.md`, `.omx/context/features.md`, `.omx/context/conventions.md`
 
 ## Brand
-- 涨了多少 · FundLive — 不止涨了多少，更要知道为什么。 The brand entry at `/` leads with search, watchlist or recent shortcuts, and an anonymous two-fund comparison. Do not load a default valuation or private ledger for this entry. An explicit `/?fund=代码` uses the existing fund workspace. Signed-in minimal mode retains its watchlist grid.
+- 涨了多少 · FundLive — 不止涨了多少，更要知道为什么。 The brand entry at `/` leads with search, watchlist or recent shortcuts, and an anonymous two-fund comparison. Never load a default valuation or transaction ledger for this entry. Signed-in professional mode uses an account-scoped holdings snapshot, with amounts hidden on request, and the same priced lots and cost basis as the holdings workspace. Show 今日变动 only when all priced dates agree with the market date and none are stale. An explicit `/?fund=代码` uses the existing fund workspace. Signed-in minimal mode retains its watchlist grid.
 - The three crossing ribbons are illustrative identity artwork, not performance or money flows. Replace the illustration with a plain comparison once both funds are selected. Show individual disclosed weights, date and actual sample sizes. Never infer a full portfolio or a zero match from missing, indirect, unmatched or mixed-period disclosure.
 - Personality: A confident, editorial market terminal: precise and data-dense, with a distinctive night-surface / signal-lime identity. It should feel energetic and crafted without imitating a broker order screen or implying certainty.
 - Trust signals: Evidence-first summaries, visible data freshness, source/coverage limitations, conservative wording for quantitative observations.
@@ -142,7 +142,7 @@
 - Supported breakpoints/devices: Mobile, tablet, desktop/laptop.
 - Layout adaptations:
   - Mobile: single-column sections; stock details become labeled rows, and the watchlist sidebar becomes a horizontal group navigator. Research anchors use measured header height.
-  - Primary navigation: render inline in the main toolbar at `xl` and above; below `xl`, keep all five destinations visible in an equal-width second row without horizontal scrolling.
+  - Primary navigation: render inline in the main toolbar at `xl` and above; between `md` and `xl` use an equal-width second row. Below `md` fix the same five destinations to the bottom, respecting safe-area insets, dialogs and footer clearance.
   - Desktop: two-column analysis sections with no hard widths that can overflow.
   - Wide screens: reserve multi-column grids for compact cards, not text-heavy evidence blocks.
 - Touch/hover differences: Hover lift is decorative only; core state must be visible without hover.

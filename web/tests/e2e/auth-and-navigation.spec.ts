@@ -144,25 +144,70 @@ test.describe('authentication and navigation', () => {
   test('keeps primary navigation visible and selected across breakpoints', async ({ page }) => {
     await mockAppApi(page)
 
+    await page.goto('/watchlist')
     for (const viewport of [
       { name: 'desktop', width: 1440, height: 900 },
       { name: 'tablet', width: 1024, height: 768 },
       { name: 'mobile', width: 390, height: 844 },
+      { name: 'narrow', width: 320, height: 568 },
     ]) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height })
-      await page.goto('/watchlist')
 
       const navigation = page.getByRole('navigation', { name: '主要页面' })
       await expect(navigation, `${viewport.name} navigation`).toBeVisible()
 
+      await expect(navigation.getByRole('link')).toHaveCount(5)
+      await expect(navigation.locator('[aria-current="page"]')).toHaveCount(1)
       for (const label of ['首页', '自选', '持仓', '观察', '研究']) {
-        await expect(navigation.getByRole('link', { name: label, exact: true })).toBeVisible()
+        const link = navigation.getByRole('link', { name: label, exact: true })
+        await expect(link).toBeInViewport({ ratio: 1 })
+        const box = await link.boundingBox()
+        expect(box!.width).toBeGreaterThanOrEqual(44)
+        expect(box!.height).toBeGreaterThanOrEqual(44)
+      }
+
+      const bar = await navigation.boundingBox()
+      const header = await page.getByRole('banner').first().boundingBox()
+      if (viewport.width < 768) {
+        await expect(navigation).toHaveCSS('position', 'fixed')
+        expect(bar!.y + bar!.height).toBeCloseTo(viewport.height, 0)
+      } else {
+        expect(bar!.y + bar!.height).toBeLessThanOrEqual(header!.y + header!.height)
       }
 
       await expect(navigation.getByRole('link', { name: '自选', exact: true })).toHaveAttribute('aria-current', 'page')
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
       expect(overflow, `${viewport.name} horizontal overflow`).toBe(false)
     }
+  })
+
+  test('keeps the mobile footer and back-to-top control clear of the safe-area navigation', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 640 })
+    await mockAppApi(page)
+    await page.goto('/issues')
+    await expect(page.getByText('暂时没有匹配的反馈')).toBeVisible()
+    const navigation = page.getByRole('navigation', { name: '主要页面' })
+    const research = navigation.getByRole('link', { name: '研究', exact: true })
+    const session = await page.context().newCDPSession(page)
+    await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 34 } })
+    await page.evaluate(() => window.scrollTo({ top: 100, behavior: 'instant' }))
+
+    const backToTop = page.getByRole('button', { name: '回到顶部' })
+    await expect(backToTop).toBeVisible()
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+    const bar = await navigation.boundingBox()
+    expect(bar!.y + bar!.height).toBeCloseTo(640, 0)
+    const link = await research.boundingBox()
+    expect(link!.y + link!.height).toBeLessThanOrEqual(640 - 34)
+    const button = await backToTop.boundingBox()
+    const footer = await page.getByRole('contentinfo').boundingBox()
+    expect(button!.y + button!.height).toBeLessThanOrEqual(bar!.y)
+    expect(footer!.y + footer!.height).toBeLessThanOrEqual(button!.y)
+
+    await navigation.getByRole('link', { name: '观察', exact: true }).press('Tab')
+    await expect(research).toBeFocused()
+    await research.click()
+    await expect(research).toHaveAttribute('aria-current', 'page')
   })
 
   test('theme switching is keyboard reachable and persists across reloads', async ({ page }) => {
@@ -244,7 +289,7 @@ test.describe('authentication and navigation', () => {
     await expect(appHeader.getByRole('button', { name: '界面设置' })).toBeVisible()
 
     const headerHeight = await appHeader.evaluate((element) => element.getBoundingClientRect().height)
-    expect(headerHeight).toBeLessThanOrEqual(128)
+    expect(headerHeight).toBeLessThanOrEqual(72)
 
     const undersizedTargets = await appHeader.locator('a:visible, button:visible').evaluateAll((elements) => (
       elements
@@ -256,10 +301,16 @@ test.describe('authentication and navigation', () => {
     ))
     expect(undersizedTargets).toEqual([])
 
+    const holdings = appHeader.getByRole('link', { name: '持仓', exact: true })
+    const target = await holdings.boundingBox()
     await appHeader.getByRole('button', { name: '界面设置' }).click()
     const settings = page.getByRole('dialog', { name: '界面设置' })
     await expect(settings.getByText('主题')).toBeVisible()
     await expect(settings.getByText('视图模式')).toBeVisible()
+    await expect(holdings).toBeHidden()
+    await page.mouse.click(target!.x + target!.width / 2, target!.y + target!.height / 2)
+    await expect(settings).toBeHidden()
+    await expect(appHeader.getByRole('link', { name: '首页', exact: true })).toHaveAttribute('aria-current', 'page')
   })
 
   test('keeps manual refresh and the account menu accessible on smaller screens', async ({ page }) => {

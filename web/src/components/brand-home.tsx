@@ -6,6 +6,8 @@ import { ArrowRight, BookOpen, ChartNoAxesCombined, Search, Wallet } from 'lucid
 import { AppTopBar } from '@/components/app-top-bar'
 import { FundSearch } from '@/components/fund-search'
 import { SiteFooter } from '@/components/site-footer'
+import { HomePortfolio } from '@/components/home-portfolio'
+import { cn } from '@/lib/utils'
 import { FundComparison } from '@/components/fund-comparison'
 import { useSearchPreferences } from '@/hooks/use-search-preferences'
 import { useUserWatchlistGroups } from '@/hooks/use-user-portfolio'
@@ -50,18 +52,27 @@ export function BrandHome({ userId }: { userId?: string }) {
   return (
     <div className="flex min-h-[100dvh] flex-col">
       <AppTopBar />
-      <main id="main-content" className="mx-auto w-full max-w-[1272px] flex-1 px-5 py-7 sm:px-9 sm:py-12 xl:py-20">
+      <main id="main-content" className={cn('mx-auto w-full max-w-[1272px] flex-1 sm:px-9', userId ? 'px-3 py-5 sm:py-9' : 'px-5 py-7 sm:py-12 xl:py-20')}>
+        {userId && <div className="mb-7 sm:mb-10">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-1">
+            <h1 className="text-2xl font-bold tracking-tight text-theme-primary sm:text-3xl">我的基金</h1>
+            <Link href="/holdings?tab=tools" className="inline-flex min-h-11 items-center gap-2 text-sm text-theme-secondary hover:text-accent">导入与对账 <ArrowRight size={16} aria-hidden="true" /></Link>
+          </div>
+          <HomePortfolio key={userId} userId={userId} />
+        </div>}
         <div className="grid items-start gap-6 sm:gap-10 lg:grid-cols-[1fr_0.96fr] lg:gap-[6%]">
-          <section className="min-w-0 lg:py-7">
-            <p className="flex items-center gap-2 text-sm font-medium text-theme-secondary">
-              <span aria-hidden="true" className="h-0.5 w-6 bg-accent" />不止涨了多少，更要知道为什么。
-            </p>
-            <h1 className="my-4 text-[clamp(2.35rem,10vw,3.8rem)] leading-[1.13] font-extrabold tracking-[-.055em] text-theme-primary sm:my-7 lg:text-[clamp(3.65rem,5.25vw,4.7rem)]">
-              你的基金里，<br /><span className="text-accent">都装了什么？</span>
-            </h1>
-            <p className="mb-5 text-sm leading-6 text-theme-secondary sm:mb-8 sm:text-base">
-              查盘中估值、官方净值和已披露持仓。{!userId && '无需登录。'}
-            </p>
+          <section className={cn('min-w-0', !userId && 'lg:py-7')}>
+            {userId ? <h2 className="mb-4 text-xl font-bold text-theme-primary">查基金</h2> : <>
+              <p className="flex items-center gap-2 text-sm font-medium text-theme-secondary">
+                <span aria-hidden="true" className="h-0.5 w-6 bg-accent" />不止涨了多少，更要知道为什么。
+              </p>
+              <h1 className="my-4 text-[clamp(2.35rem,10vw,3.8rem)] leading-[1.13] font-extrabold tracking-[-.055em] text-theme-primary sm:my-7 lg:text-[clamp(3.65rem,5.25vw,4.7rem)]">
+                你的基金里，<br /><span className="text-accent">都装了什么？</span>
+              </h1>
+              <p className="mb-5 text-sm leading-6 text-theme-secondary sm:mb-8 sm:text-base">
+                查盘中估值、官方净值和已披露持仓。无需登录。
+              </p>
+            </>}
             <FundSearch variant="custom" ariaLabel="在 FundLive 搜索基金" className="home-search flex w-full"
               onSelect={id => router.push(`/?fund=${encodeURIComponent(id)}`)}>
               <Search size={20} aria-hidden="true" />输入基金名称或代码

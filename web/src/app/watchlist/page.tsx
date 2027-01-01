@@ -43,9 +43,17 @@ export default function WatchlistPage() {
 
   const groups = pendingOrder ?? watchlistGroups
   const filter = query.trim().toLowerCase()
-  const filtered = filter ? groups.filter(group =>
-    group.name.toLowerCase().includes(filter) || group.description?.toLowerCase().includes(filter),
-  ) : groups
+  // Keep the original groups for editing and deletion. Only the displayed cards are filtered.
+  const matchingFunds = new Map(groups.map(group => {
+    const wholeGroup = !filter || group.name.toLowerCase().includes(filter) || group.description?.toLowerCase().includes(filter)
+    const funds = wholeGroup ? group.funds : group.funds.filter(item =>
+      item.fund_id.includes(filter) || item.fund?.name?.toLowerCase().includes(filter))
+    return [group.id, { wholeGroup, funds }]
+  }))
+  const filtered = groups.filter(group => {
+    const match = matchingFunds.get(group.id)
+    return match?.wholeGroup || match?.funds.length
+  })
   const focused = filtered.find(group => group.id === focusedId) ?? filtered[0]
   const visible = single && focused ? [focused] : filtered
   const canReorder = !single && !filter && groups.length > 1
@@ -107,7 +115,7 @@ export default function WatchlistPage() {
   }
 
   function showAddedFund(id: string) {
-    if (!filtered.some(group => group.id === id)) setQuery('')
+    if (!matchingFunds.get(id)?.wholeGroup) setQuery('')
     locate(id, true)
   }
 
@@ -155,7 +163,7 @@ export default function WatchlistPage() {
                 <div className="flex min-w-0 gap-2 lg:flex-col">
                   <label className="relative min-w-0 flex-1">
                     <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-theme-secondary" />
-                    <input type="search" aria-label="筛选分组" placeholder="搜索分组" value={query} onChange={event => setQuery(event.target.value)} className={cn(fieldClass, 'pl-9 pr-1')} />
+                    <input type="search" aria-label="筛选分组或基金" placeholder="分组、基金或代码" value={query} onChange={event => setQuery(event.target.value)} className={cn(fieldClass, 'pl-9 pr-1')} />
                   </label>
                   <div role="group" aria-label="显示范围" className="flex shrink-0 rounded-lg bg-[var(--input-bg)] p-0.5">
                     {[false, true].map(only => {
@@ -178,7 +186,7 @@ export default function WatchlistPage() {
                           active ? 'border-accent/40 bg-accent-soft font-semibold text-theme-primary' : 'border-transparent text-theme-secondary hover:bg-[var(--surface-subtle)] hover:text-theme-primary')}>
                         <GroupDot accent={group.accent} />
                         <span className="truncate">{group.name}</span>
-                        <span className={cn('ml-auto pl-1 text-xs tabular-nums', active ? 'text-accent' : 'text-theme-secondary')}>{group.funds.length}</span>
+                        <span className={cn('ml-auto pl-1 text-xs tabular-nums', active ? 'text-accent' : 'text-theme-secondary')}>{matchingFunds.get(group.id)?.funds.length}</span>
                       </button>
                     )
                   })}
@@ -188,8 +196,9 @@ export default function WatchlistPage() {
 
               <div className="min-w-0 space-y-6">
                 {orderError && <StatusBanner tone="warning"><span role="alert">{orderError}</span></StatusBanner>}
-                {!visible.length && <EmptyState title="没有匹配的分组" action={<ActionButton onClick={() => setQuery('')}>清空筛选</ActionButton>} />}
+                {!visible.length && <EmptyState title="没有匹配的分组或基金" action={<ActionButton onClick={() => setQuery('')}>清空筛选</ActionButton>} />}
                 {visible.map(group => {
+                  const funds = matchingFunds.get(group.id)?.funds ?? group.funds
                   const closed = collapsed.has(group.id)
                   const active = group.id === focused?.id
                   return (
@@ -219,7 +228,7 @@ export default function WatchlistPage() {
                             aria-label={`${closed ? '展开分组' : '收起分组'} ${group.name}`} onClick={() => toggleGroup(group.id)}>
                             <GroupDot accent={group.accent} />
                             <span className="min-w-0 [overflow-wrap:anywhere]">{group.name}</span>
-                            <span className="shrink-0 text-sm font-normal text-theme-secondary tabular-nums">{group.funds.length} 只</span>
+                            <span className="shrink-0 text-sm font-normal text-theme-secondary tabular-nums">{funds.length} 只</span>
                             <ChevronDown className={cn('h-4 w-4 shrink-0 text-theme-secondary', closed && '-rotate-90')} />
                           </button>
                         </h2>
@@ -238,7 +247,7 @@ export default function WatchlistPage() {
                         {group.description && <p className="mt-2 text-sm leading-6 text-theme-secondary [overflow-wrap:anywhere]">{group.description}</p>}
                         {group.funds.length ? (
                           <div className="mt-3 grid min-w-0 gap-3 md:grid-cols-2 min-[1360px]:grid-cols-3">
-                            {group.funds.map(item => <WatchlistFundCard key={item.fund_id} fundId={item.fund_id} savedName={item.fund?.name}
+                            {funds.map(item => <WatchlistFundCard key={item.fund_id} fundId={item.fund_id} savedName={item.fund?.name}
                               onRemove={() => portfolio.removeFundFromGroup(group.id, item.fund_id)} />)}
                           </div>
                         ) : (
