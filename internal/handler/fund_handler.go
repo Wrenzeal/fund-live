@@ -279,6 +279,7 @@ func (h *FundHandler) Search(c *gin.Context) {
 	}
 
 	if categoryFilter == "" && sectorFilter == "" {
+		c.Set(emptySearchKey, len(funds) == 0)
 		c.JSON(http.StatusOK, APIResponse{
 			Success: true,
 			Data:    funds,
@@ -334,6 +335,7 @@ func (h *FundHandler) Search(c *gin.Context) {
 		filteredFunds = append(filteredFunds, fund)
 	}
 
+	c.Set(emptySearchKey, len(filteredFunds) == 0)
 	c.JSON(http.StatusOK, APIResponse{
 		Success: true,
 		Data:    filteredFunds,

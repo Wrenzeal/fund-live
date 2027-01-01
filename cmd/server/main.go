@@ -251,6 +251,8 @@ func main() {
 	announcementHandler := handler.NewAnnouncementHandler(announcementService)
 	quantHandler := handler.NewQuantHandler(quantEventStore, quantResearchStore, quantQueue)
 
+	activity := handler.NewActivity()
+
 	// Setup Gin router
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
@@ -268,7 +270,7 @@ func main() {
 	// Health check endpoint
 	router.GET("/health", func(c *gin.Context) {
 		emailStatus := emailCodeHealthStatus(c.Request.Context(), authConfig.EmailCodeEnabled, authService)
-		c.JSON(http.StatusOK, healthResponse(storageMode, emailStatus))
+		c.JSON(http.StatusOK, healthResponse(storageMode, emailStatus, qualityMonitor))
 	})
 
 	// API v1 routes
@@ -299,11 +301,11 @@ func main() {
 			user.PUT("/watchlist/groups/reorder", userHandler.ReorderWatchlistGroups)
 			user.PUT("/watchlist/groups/:groupId", userHandler.UpdateWatchlistGroup)
 			user.DELETE("/watchlist/groups/:groupId", userHandler.DeleteWatchlistGroup)
-			user.POST("/watchlist/groups/:groupId/funds", userHandler.AddWatchlistFund)
+			user.POST("/watchlist/groups/:groupId/funds", activity.Watchlist, userHandler.AddWatchlistFund)
 			user.DELETE("/watchlist/groups/:groupId/funds/:fundId", userHandler.RemoveWatchlistFund)
 			user.GET("/holdings", userHandler.ListFundHoldings)
-			user.POST("/holdings", userHandler.CreateFundHolding)
-			user.POST("/holdings/batch", userHandler.CreateFundHoldingsBatch)
+			user.POST("/holdings", activity.Holdings, userHandler.CreateFundHolding)
+			user.POST("/holdings/batch", activity.Holdings, userHandler.CreateFundHoldingsBatch)
 			user.GET("/holdings/transactions", userHandler.ListFundHoldingTransactions)
 			user.GET("/holdings/transactions/:transactionId", userHandler.GetFundHoldingTransactionDetail)
 			user.DELETE("/holdings/transactions/:transactionId", userHandler.DeleteFundHoldingTransaction)
@@ -324,7 +326,7 @@ func main() {
 
 		fund := v1.Group("/fund")
 		{
-			fund.GET("/search", fundHandler.Search)
+			fund.GET("/search", activity.Search, fundHandler.Search)
 			fund.GET("/history/batch", fundHandler.GetHistoryBatch)
 			fund.GET("/:id", fundHandler.GetFund)
 			fund.GET("/:id/dashboard", fundHandler.GetDashboard)
@@ -389,7 +391,7 @@ func main() {
 		admin.Use(middleware.RequireAuth(authService, authConfig.CookieName))
 		admin.Use(middleware.RequireAdmin())
 		{
-			admin.GET("/data-quality", handler.DataQuality(qualityMonitor))
+			admin.GET("/data-quality", handler.DataQuality(qualityMonitor, activity))
 			admin.GET("/funds/classification-options", fundHandler.GetClassificationOptions)
 			admin.GET("/funds/:id/classification", fundHandler.GetClassificationOverride)
 			admin.PUT("/funds/:id/classification", fundHandler.UpdateClassificationOverride)

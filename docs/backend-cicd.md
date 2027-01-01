@@ -4,7 +4,7 @@
 
 ## 首次接入已有生产机
 
-适用于当前 `2026.11.03-holding-opening`、Ubuntu x86_64、systemd、PostgreSQL。初次安装前请在云服务商控制台核实 SSH 主机指纹、服务器身份、线上版本、备份及恢复能力。不要把密码或私钥放进仓库、Actions 或聊天。建议使用已验证的密钥登录；修改凭据前保持可用的控制台会话。
+仅适用于未由更新器管理的旧版 `2026.11.03-holding-opening`、Ubuntu x86_64、systemd、PostgreSQL。初次安装前请在云服务商控制台核实 SSH 主机指纹、服务器身份、线上版本、备份及恢复能力。不要把密码或私钥放进仓库、Actions 或聊天。建议使用已验证的密钥登录；修改凭据前保持可用的控制台会话。
 
 1. 检查 `systemctl status fund-live-backend --no-pager` 与 `curl -fsS http://127.0.0.1:13896/health`。API 用 `fundlive` 用户运行，`ExecStart=/opt/fund-live/fund-live-backend`，crawler 位于同目录。程序与目录应归 root 管理，不允许组或其他人写入。若实际拓扑不同，先核实，不要盲目替换 unit 或递归改权限。
 2. 需要 `/usr/bin/python3` 3.10+、curl、GNU tar、busctl、sha256sum 和支持 `gh attestation verify --bundle --source-digest --source-ref --signer-workflow --deny-self-hosted-runners --predicate-type` 的 [GitHub CLI](https://github.com/cli/cli/blob/trunk/docs/install_linux.md)。缺少时按官方软件源说明单独安装，无需 `gh auth login`。允许访问 GitHub API、Release 存储及签名信任根服务；无需新开入站端口。
@@ -19,6 +19,8 @@ sudo systemctl list-timers fund-live-updater.timer --no-pager
 安装后，原始 API 与 crawler 副本位于 `/opt/fund-live/releases/0/`，两个旧入口转为 `current/` 下的符号链接。原有 API unit、Nginx、环境文件和数据库不由更新器改写。更新器脚本位于 `/usr/local/lib/fund-live/updater.py`。第一次计时约两分钟，之后每五分钟检查一次；首次更新会获取当时最新的可信后端版本，而不是锁定在安装器的版本。单实例重启有短暂中断，已启动的 crawler 在下次运行时使用新版本。
 
 ## 发布和核验
+
+3.0.0 的 `/health` 返回产品版本 `3.0.0`。已接入的生产机仍按制品 `commit` 和 `release_id` 核验，不用重新引导或修改更新器的旧版常量。检查 API 域名与站点代理 `/health` 均匹配后，另查 `quality_scan` 是否转为 `fresh`；它不是进程就绪条件。Vercel 上确认 `/about#quick-start`，匿名回访 `/fund/005827`、`/?fund=029367`、`/fund/019204` 与 `/watchlist`。本次收尾不迁移数据库，前端兼容无 `activity` 的旧快照。
 
 - [Backend release](../.github/workflows/backend-release.yml) 对相关 Go、数据库、打包和更新器改动做测试。PR 只测试构建；仅本仓库 `main` 推送或手动选择 `main` 才能发布。前端、普通文档不触发该工作流。原 self-hosted 工作流移除了后端目标，手动前端和量化任务默认关闭，只有显式设置 `ENABLE_LEGACY_DEPLOY=true` 才可用。
 - GitHub 托管构建机跑 Python 更新/回滚测试、systemd unit 校验、Go test/vet 和模块校验，输出 Linux amd64 包。独立发布作业签发并验证来源证明，发布 `backend-<run_id>-<完整提交>`。请在仓库启用 `main` 保护和工作流变更审核；验签证明构建来源，不代替代码审核。

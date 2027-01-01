@@ -80,6 +80,9 @@ func TestQualityMonitorPreservesPreviousResultOnFailure(t *testing.T) {
 	if m.refresh(t.Context(), now) == nil {
 		t.Fatal("expected first scan failure")
 	}
+	if m.ScanStatus(now) != "unavailable" {
+		t.Fatal("no snapshot")
+	}
 	if _, ok := m.Page("all", "", 1); ok {
 		t.Fatal("never present a failed startup as an empty catalog")
 	}
@@ -87,12 +90,15 @@ func TestQualityMonitorPreservesPreviousResultOnFailure(t *testing.T) {
 	if err := m.refresh(t.Context(), now); err != nil {
 		t.Fatal(err)
 	}
+	if m.ScanStatus(now) != "fresh" || m.ScanStatus(now.Add(36*time.Minute)) != "stale" {
+		t.Fatal("bad freshness")
+	}
 	fail = true
 	if m.refresh(t.Context(), now.Add(time.Hour)) == nil {
 		t.Fatal("expected retry failure")
 	}
 	p, ok := m.Page("all", "", 1)
-	if !ok || !p.Stale || !p.CheckedAt.Equal(now) || p.ActiveCount != 1 {
+	if m.ScanStatus(now) != "stale" || !ok || !p.Stale || !p.CheckedAt.Equal(now) || p.ActiveCount != 1 {
 		t.Fatal(p)
 	}
 	fail = false

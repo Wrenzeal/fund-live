@@ -20,6 +20,8 @@
 
 ## 项目简介
 
+**涨了多少 · FundLive 3.0.0**　[上手指南](https://fund.wrenzeal.top/about#quick-start) · [更新记录](CHANGELOG.md) · [数据质量巡检](docs/data-quality.md) · [版本路线](docs/fundlive-brand-roadmap.md)
+
 FundLive（涨了多少）通过基金公开持仓、目标 ETF、实时行情与本地快照，估算基金盘中涨跌，帮助用户观察自选基金、个人持仓、行业/主题暴露和近期公告。
 
 > 本项目只做数据整理与观察辅助，不构成任何投资建议。

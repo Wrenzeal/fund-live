@@ -1,6 +1,10 @@
 package main
 
-import "time"
+import (
+	"time"
+
+	"github.com/RomaticDOG/fund/internal/service"
+)
 
 // Set by scripts/build-backend-release.sh via -ldflags. Local builds leave these empty.
 var (
@@ -9,12 +13,13 @@ var (
 	releaseID   string
 )
 
-func healthResponse(storageMode, emailCodeLogin string) map[string]any {
+func healthResponse(storageMode, emailCodeLogin string, quality *service.QualityMonitor) map[string]any {
 	return map[string]any{
 		"status":           "ok",
 		"timestamp":        time.Now().Unix(),
 		"service":          "FundLive API",
-		"version":          "2026.11.03-holding-opening",
+		"version":          "3.0.0",
+		"quality_scan":     quality.ScanStatus(time.Now()),
 		"storage_mode":     storageMode,
 		"email_code_login": emailCodeLogin,
 		"commit":           buildCommit,

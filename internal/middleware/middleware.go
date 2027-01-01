@@ -67,8 +67,8 @@ func CORS(allowedOrigins []string) gin.HandlerFunc {
 func Logger() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
-		path := c.Request.URL.Path
-		raw := c.Request.URL.RawQuery
+		// A route template is sufficient for diagnostics; omit queries and identifiers.
+		path := c.FullPath()
 
 		c.Next()
 
@@ -77,8 +77,8 @@ func Logger() gin.HandlerFunc {
 		method := c.Request.Method
 		statusCode := c.Writer.Status()
 
-		if raw != "" {
-			path = path + "?" + raw
+		if path == "" {
+			path = "(unmatched)"
 		}
 
 		log.Printf("[GIN] %v | %3d | %13v | %15s | %-7s %s\n",

@@ -31,7 +31,7 @@ func TestDataQualityAccessAndQueryValidation(t *testing.T) {
 			c.Set("current_user", viewer)
 		}
 	})
-	r.GET("/quality", middleware.RequireAdmin(), DataQuality(source))
+	r.GET("/quality", middleware.RequireAdmin(), DataQuality(source, NewActivity()))
 	check := func(query string, status int) string {
 		t.Helper()
 		w := httptest.NewRecorder()
@@ -57,7 +57,7 @@ func TestDataQualityAccessAndQueryValidation(t *testing.T) {
 	check("", 503)
 	source.available = true
 	body := check("?page=2&q=005827&filter=late", 200)
-	for _, part := range []string{`"success":true`, `"page":2`, `"name":"005827"`, `"status":"late"`} {
+	for _, part := range []string{`"success":true`, `"activity":[{`, `"page":2`, `"name":"005827"`, `"status":"late"`} {
 		if !strings.Contains(body, part) {
 			t.Fatal(body)
 		}

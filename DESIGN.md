@@ -4,7 +4,7 @@
 - Status: Active
 - Workspace redesign started: 2026-12-14
 - Primary product surfaces: Fund home `/`, shared detail `/fund/[fundId]`, fund observations `/observations` and `/observations/[fundId]`, holdings `/holdings`, watchlist `/watchlist`, market research `/research`, issues, and product announcements.
-- Current scope: [FundLive 3.0 brand rollout](docs/fundlive-brand-roadmap.md), fourth slice covering detail routes, guest watchlists and holdings. See [product review and acceptance criteria](docs/workspace-redesign.md). Old fund analysis detail/rankings URLs redirect to observations; scoring and Lean remain compatibility/research internals, not production decision UI.
+- Current scope: [FundLive 3.0 brand rollout](docs/fundlive-brand-roadmap.md), 3.0.0 covers detail routes, guest watchlists, holdings, the quick-start guide at `/about#quick-start` and admin-only request counts. Explicit `/?view=compare#compare-title` opens comparison even in minimal mode without changing the saved preference. See [product review and acceptance criteria](docs/workspace-redesign.md). Old fund analysis detail/rankings URLs redirect to observations; scoring and Lean remain compatibility/research internals, not production decision UI.
 - Evidence reviewed:
   - `web/src/app/page.tsx`, `web/src/components/valuation-basis.tsx`
   - `web/src/app/watchlist/page.tsx`, `web/src/app/holdings/page.tsx`

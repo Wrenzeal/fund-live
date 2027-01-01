@@ -17,6 +17,7 @@ function snapshot({ filter, q, page }: Record<string, string>) {
     checked_at: '2026-12-14T00:30:00Z', expected_nav_date: '2026-12-11', history_from: '2026-06-18',
     catalog_synced_at: '2026-12-11T15:10:00Z' as string | null, catalog_status: 'late', catalog_count: 20345,
     active_count: 23456, current_count: 21000, late_count: 456, unrecorded_count: 2000, suspect_count: 1,
+    activity: [{ since: '2026-12-14T00:15:00Z', searches: 20, empty: 3, failed: 2, watchlist: 4, holdings: 1 }],
     stale: false, items: paged ? (page === '1' ? funds.slice(0, 3) : funds.slice(3)) : items,
     page: Number(page), page_size: 20, total: paged ? 23456 : items.length,
   }
@@ -167,6 +168,8 @@ for (const theme of ['dark', 'classic', 'cyber']) {
     await page.goto(routePath)
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
     await expect(page.getByText(funds[1].name)).toBeVisible()
+    await page.getByText('接口使用统计', { exact: false }).first().click()
+    await expect(page.getByText('3 / 20 · 15.0%')).toBeVisible()
     for (const width of [1440, 360]) {
       await page.setViewportSize({ width, height: 900 })
       await expect(page.getByRole('button', { name: '重新读取快照' })).toBeVisible()
@@ -176,3 +179,14 @@ for (const theme of ['dark', 'classic', 'cyber']) {
     }
   })
 }
+
+test('request statistics distinguish missing samples and old API responses', async ({ page }) => {
+  const state = await mockApi(page)
+  state.overrides.activity = [{ ...snapshot({}).activity[0], searches: 0, empty: 0 }]
+  await page.goto(routePath)
+  await page.getByText(/接口使用统计/).first().click()
+  await expect(page.getByText('暂无成功搜索')).toBeVisible()
+  state.overrides.activity = undefined
+  await page.getByRole('button', { name: '重新读取快照' }).click()
+  await expect(page.getByText(/接口使用统计/)).toHaveCount(0)
+})

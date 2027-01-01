@@ -51,13 +51,13 @@ function QuickFunds({ userId }: { userId?: string }) {
   )
 }
 
-export function BrandHome({ userId }: { userId?: string }) {
+export function BrandHome({ userId, comparing = false }: { userId?: string; comparing?: boolean }) {
   const router = useRouter()
   return (
     <div className="flex min-h-[100dvh] flex-col">
       <AppTopBar />
       <main id="main-content" className={cn('mx-auto w-full max-w-[1272px] flex-1 sm:px-9', userId ? 'px-3 py-5 sm:py-9' : 'px-5 py-7 sm:py-12 xl:py-20')}>
-        {userId && <div className="mb-7 sm:mb-10">
+        {userId && !comparing && <div className="mb-7 sm:mb-10">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 px-1">
             <h1 className="text-2xl font-bold tracking-tight text-theme-primary sm:text-3xl">我的基金</h1>
             <Link href="/holdings?tab=tools" className="inline-flex min-h-11 items-center gap-2 text-sm text-theme-secondary hover:text-accent">导入与对账 <ArrowRight size={16} aria-hidden="true" /></Link>
@@ -66,7 +66,7 @@ export function BrandHome({ userId }: { userId?: string }) {
         </div>}
         <div className="grid items-start gap-6 sm:gap-10 lg:grid-cols-[1fr_0.96fr] lg:gap-[6%]">
           <section className={cn('min-w-0', !userId && 'lg:py-7')}>
-            {userId ? <h2 className="mb-4 text-xl font-bold text-theme-primary">查基金</h2> : <>
+            {userId && !comparing ? <h2 className="mb-4 text-xl font-bold text-theme-primary">查基金</h2> : <>
               <p className="flex items-center gap-2 text-sm font-medium text-theme-secondary">
                 <span aria-hidden="true" className="h-0.5 w-6 bg-accent" />不止涨了多少，更要知道为什么。
               </p>
@@ -74,7 +74,7 @@ export function BrandHome({ userId }: { userId?: string }) {
                 你的基金里，<br /><span className="text-accent">都装了什么？</span>
               </h1>
               <p className="mb-5 text-sm leading-6 text-theme-secondary sm:mb-8 sm:text-base">
-                查盘中估值、官方净值和已披露持仓。无需登录。
+                查盘中估值、官方净值和已披露持仓。{!userId && '无需登录。'}
               </p>
             </>}
             <FundSearch variant="custom" ariaLabel="在 FundLive 搜索基金" className="home-search flex w-full"

@@ -15,7 +15,7 @@ type qualityReader interface {
 }
 
 // DataQuality must be registered under the authenticated admin group.
-func DataQuality(reader qualityReader) gin.HandlerFunc {
+func DataQuality(reader qualityReader, activity *Activity) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Cache-Control", "private, no-store")
 		filter := c.DefaultQuery("filter", "all")
@@ -31,6 +31,9 @@ func DataQuality(reader qualityReader) gin.HandlerFunc {
 			c.JSON(http.StatusServiceUnavailable, APIResponse{Error: &APIError{Code: "QUALITY_UNAVAILABLE", Message: "No completed data quality scan is available"}})
 			return
 		}
-		c.JSON(http.StatusOK, APIResponse{Success: true, Data: data})
+		c.JSON(http.StatusOK, APIResponse{Success: true, Data: struct {
+			service.QualityPage
+			Activity []activityDay `json:"activity"`
+		}{data, activity.days()}})
 	}
 }

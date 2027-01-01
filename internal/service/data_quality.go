@@ -145,6 +145,22 @@ func (m *QualityMonitor) refresh(ctx context.Context, now time.Time) error {
 	return nil
 }
 
+// ScanStatus reports scheduler freshness, not whether the catalog or NAVs are current.
+// Read only the atomic snapshot; never query the database on a health check.
+func (m *QualityMonitor) ScanStatus(now time.Time) string {
+	if m == nil {
+		return "disabled"
+	}
+	snapshot := m.latest.Load()
+	if snapshot == nil {
+		return "unavailable"
+	}
+	if snapshot.Stale || now.Before(snapshot.CheckedAt) || now.Sub(snapshot.CheckedAt) > qualityInterval+5*time.Minute {
+		return "stale"
+	}
+	return "fresh"
+}
+
 func (m *QualityMonitor) Page(filter, query string, page int) (QualityPage, bool) {
 	if m == nil {
 		return QualityPage{}, false

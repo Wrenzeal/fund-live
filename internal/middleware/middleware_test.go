@@ -1,8 +1,11 @@
 package middleware
 
 import (
+	"bytes"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -74,5 +77,19 @@ func TestCORSLeavesSameOriginRequestsUntouched(t *testing.T) {
 	}
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
 		t.Fatalf("allow-origin = %q, want empty", got)
+	}
+}
+
+func TestLoggerOmitsQueryAndRouteIdentifiers(t *testing.T) {
+	var out bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&out)
+	t.Cleanup(func() { log.SetOutput(previous) })
+	r := gin.New()
+	r.Use(Logger())
+	r.GET("/fund/:id", func(c *gin.Context) { c.Status(200) })
+	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/fund/005827?q=secretterm", nil))
+	if !strings.Contains(out.String(), "/fund/:id") || strings.Contains(out.String(), "005827") || strings.Contains(out.String(), "secretterm") {
+		t.Fatal(out.String())
 	}
 }

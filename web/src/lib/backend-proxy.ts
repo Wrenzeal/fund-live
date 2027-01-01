@@ -33,11 +33,10 @@ export function copyProxyHeaders(source: Headers) {
 }
 
 function proxyErrorResponse(targetPath: string, error: unknown) {
-  const message = error instanceof Error ? error.message : 'Unknown proxy error'
   console.error('[backend-proxy] failed to reach backend', {
     backendBaseUrl,
-    targetPath,
-    message,
+    route: targetPath.split('?')[0].split('/').slice(0, 4).join('/'),
+    error: error instanceof Error ? error.name : 'Unknown proxy error',
   })
 
   return Response.json(

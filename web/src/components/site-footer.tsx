@@ -16,7 +16,10 @@ export function SiteFooter({ className, compact = false }: SiteFooterProps) {
           <BrandMark subtitle="数据观察工具" className="shrink-0" />
 
           <div className="flex flex-col gap-3 text-sm text-theme-muted md:items-end">
-            <nav className="flex flex-wrap gap-x-4 gap-y-2" aria-label="页脚导航">
+            <nav className="flex flex-wrap items-center gap-x-4 gap-y-2" aria-label="页脚导航">
+              <Link className="inline-flex min-h-11 items-center gap-1.5 text-[var(--text-secondary)] hover:text-accent focus-visible:text-accent" href="/about#quick-start">
+                <span className="font-semibold text-accent tabular-nums">3.0</span> 上手指南
+              </Link>
               <Link className="transition-colors hover:text-theme-primary focus-visible:text-theme-primary" href="/about">关于与更正</Link>
               <Link className="transition-colors hover:text-theme-primary focus-visible:text-theme-primary" href="/methodology">
                 方法与来源

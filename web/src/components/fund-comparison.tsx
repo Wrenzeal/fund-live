@@ -87,7 +87,7 @@ export function FundComparison() {
         </span>
         {(leftId || rightId) && <button className="-my-2.5 flex min-h-11 items-center gap-1 text-sm" onClick={() => { setLeftId(''); setRightId('') }}><X size={15} aria-hidden="true" />清空</button>}
       </div>
-      <h2 className="mt-3 text-[clamp(1.35rem,3vw,2rem)] leading-tight font-bold tracking-tight" id="compare-title">两只基金，买重了吗？</h2>
+      <h2 tabIndex={-1} className="mt-3 scroll-mt-32 text-[clamp(1.35rem,3vw,2rem)] leading-tight font-bold tracking-tight" id="compare-title">两只基金，买重了吗？</h2>
       {!comparing && <CrossingRibbons />}
       <div className={`grid grid-cols-2 gap-3 ${comparing ? 'mt-6' : ''}`}>
         {([

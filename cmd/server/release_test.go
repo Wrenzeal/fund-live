@@ -13,14 +13,17 @@ func TestHealthResponseIncludesReleaseIdentity(t *testing.T) {
 	releaseID = "9007199254740993"
 
 	before := time.Now().Unix()
-	got := healthResponse("postgres", "degraded")
+	got := healthResponse("postgres", "degraded", nil)
+	if got["quality_scan"] != "disabled" {
+		t.Fatal(got)
+	}
 	if ts, ok := got["timestamp"].(int64); !ok || ts < before || ts > time.Now().Unix() {
 		t.Errorf("timestamp = %v, want current Unix seconds", got["timestamp"])
 	}
 	for key, want := range map[string]string{
 		"status":           "ok",
 		"service":          "FundLive API",
-		"version":          "2026.11.03-holding-opening",
+		"version":          "3.0.0",
 		"storage_mode":     "postgres",
 		"email_code_login": "degraded",
 		"commit":           buildCommit,

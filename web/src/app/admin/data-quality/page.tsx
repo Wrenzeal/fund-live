@@ -38,7 +38,17 @@ interface FundRow {
   last_suspect_date: string
 }
 
+interface ActivityDay {
+  since: string
+  searches: number
+  empty: number
+  failed: number
+  watchlist: number
+  holdings: number
+}
+
 interface Snapshot {
+  activity?: ActivityDay[]
   checked_at: string
   expected_nav_date: string
   history_from: string
@@ -106,6 +116,30 @@ function SnapshotHeader({ data, busy, refresh }: { data: Snapshot; busy: boolean
         </div>
       </Surface>
     </div>
+  )
+}
+
+function ActivitySummary({ days }: { days: ActivityDay[] }) {
+  return (
+    <Disclosure summary="接口使用统计 · 近 7 天">
+      <p className="mb-3 text-sm leading-6 text-theme-secondary">
+        按北京时间分日，首列为统计起点。仅计当前实例启动后的请求，重启清零，未采样日期不展示。重试、测试和自动请求可能计入，不代表用户人数或转化率。
+      </p>
+      <ul aria-label="每日请求统计" className="divide-y divide-[var(--card-border)] text-sm tabular-nums">
+        {days.map(day => (
+          <li key={day.since} className="grid grid-cols-2 gap-3 py-3 sm:grid-cols-4 lg:grid-cols-5">
+            <time dateTime={day.since} className="col-span-2 font-semibold sm:col-span-4 lg:col-span-1 lg:self-center">{formatObservationDate(day.since, true)}</time>
+            <div><p className="text-theme-secondary">无结果 / 成功搜索</p>
+              {day.searches ? `${day.empty} / ${day.searches} · ${(100 * day.empty / day.searches).toFixed(1)}%` : '暂无成功搜索'}
+            </div>
+            <div><p className="text-theme-secondary">搜索失败（5xx）</p>{day.failed} 次</div>
+            <div><p className="text-theme-secondary">账户加自选成功</p>{day.watchlist} 次</div>
+            <div><p className="text-theme-secondary">持仓录入请求成功</p>{day.holdings} 次</div>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs leading-5 text-theme-secondary">不含本机收藏。批量录入按一次请求计，接口成功不代表每笔交易已确认。</p>
+    </Disclosure>
   )
 }
 
@@ -189,6 +223,7 @@ function QualityWorkspace({ checkAccess }: { checkAccess: () => Promise<boolean>
           ))}
         </div>
       </section>
+      {!!data.activity?.length && <ActivitySummary days={data.activity} />}
       <Disclosure summary="巡检口径与数据范围">
         <div className="space-y-2 text-sm leading-6 text-theme-secondary">
           <p>净值延迟指本地最新净值日早于参考日，QDII 等基金可能有不同的披露节奏。未收录仅表示本地没有可用净值记录，不代表上游失败。</p>
