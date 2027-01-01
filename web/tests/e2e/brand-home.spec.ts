@@ -112,3 +112,25 @@ test('compares only matching directly disclosed stocks and never treats gaps as 
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
   }
 })
+
+test('mobile comparison keeps the chosen funds and result below the sticky header when artwork collapses', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockAnonymous(page)
+  await page.route('**/fund/*/holdings', route => {
+    const id = route.request().url().split('/').at(-2)
+    const row = { stock_code: '600001', stock_name: '测试共同股', exchange: 'SH', holding_ratio: '5', reporting_period: '2026Q3' }
+    return route.fulfill({ json: { success: true, data: { fund: { id }, holdings: [row] } } })
+  })
+  await page.goto('/?view=compare#compare-title')
+  await selectFund(page, '第一', '000001')
+  const selector = page.getByRole('button', { name: /选择第二只基金/ })
+  await selector.evaluate(node => window.scrollBy({ top: node.getBoundingClientRect().top - 150, behavior: 'instant' }))
+  await selectFund(page, '第二', '000002')
+  const result = page.getByRole('region', { name: '重仓对比结果' })
+  await expect(result).toContainText('发现 1 只共同股票')
+  const headerBottom = await page.locator('.app-topbar').evaluate(node => node.getBoundingClientRect().bottom)
+  for (const element of [selector, result]) {
+    await expect.poll(() => element.evaluate(node => node.getBoundingClientRect().top)).toBeGreaterThanOrEqual(headerBottom)
+    await expect(element).toBeInViewport()
+  }
+})

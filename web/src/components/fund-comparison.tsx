@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Plus, Replace, X } from 'lucide-react'
 import { FundSearch } from '@/components/fund-search'
@@ -78,6 +78,17 @@ export function FundComparison() {
   const left = useFundHoldings(leftId || null)
   const right = useFundHoldings(rightId || null)
   const comparing = Boolean(leftId && rightId)
+  const title = useRef<HTMLHeadingElement>(null)
+  useLayoutEffect(() => {
+    // Removing the ribbons can move the controls behind the sticky app bar.
+    // Reposition only on selection, not on background refreshes or manual scrolling.
+    const heading = title.current
+    if (!leftId || !rightId || !heading) return
+    const bounds = heading.getBoundingClientRect()
+    if (bounds.top < 80 || bounds.bottom > window.innerHeight - 240) {
+      heading.scrollIntoView({ block: 'start', behavior: 'instant' })
+    }
+  }, [leftId, rightId])
   return (
     <section className="home-comparison min-w-0 overflow-hidden rounded-3xl border px-6 py-6 sm:px-9 sm:py-8" aria-labelledby="compare-title">
       <div className="flex min-h-6 items-center justify-between">
@@ -87,7 +98,7 @@ export function FundComparison() {
         </span>
         {(leftId || rightId) && <button className="-my-2.5 flex min-h-11 items-center gap-1 text-sm" onClick={() => { setLeftId(''); setRightId('') }}><X size={15} aria-hidden="true" />清空</button>}
       </div>
-      <h2 tabIndex={-1} className="mt-3 scroll-mt-32 text-[clamp(1.35rem,3vw,2rem)] leading-tight font-bold tracking-tight" id="compare-title">两只基金，买重了吗？</h2>
+      <h2 ref={title} tabIndex={-1} className="mt-3 scroll-mt-32 text-[clamp(1.35rem,3vw,2rem)] leading-tight font-bold tracking-tight" id="compare-title">两只基金，买重了吗？</h2>
       {!comparing && <CrossingRibbons />}
       <div className={`grid grid-cols-2 gap-3 ${comparing ? 'mt-6' : ''}`}>
         {([
