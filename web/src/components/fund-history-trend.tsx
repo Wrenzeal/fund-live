@@ -2,7 +2,7 @@
 
 import { useId } from 'react'
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import type { FundHistoryPoint } from '@/hooks/use-fund-data'
+import type { FundHistoryPoint, FundHistorySeries } from '@/hooks/use-fund-data'
 import { cn } from '@/lib/utils'
 
 interface FundHistoryTrendProps {
@@ -12,6 +12,7 @@ interface FundHistoryTrendProps {
   compact?: boolean
   isLoading?: boolean
   isStale?: boolean
+  dateCheck?: FundHistorySeries['date_check']
   error?: Error | null
   onRetry?: () => void
   className?: string
@@ -100,13 +101,15 @@ export function FundHistoryTrend({
   compact = false,
   isLoading = false,
   isStale = false,
+  dateCheck,
   error,
   onRetry,
   className,
   title,
   description,
 }: FundHistoryTrendProps) {
-  const data = buildTrendData(points)
+  const unverified = dateCheck === 'unverified'
+  const data = unverified ? [] : buildTrendData(points)
   const first = data[0]
   const last = data[data.length - 1]
   const change = first && last && first.nav !== 0 ? ((last.nav - first.nav) / first.nav) * 100 : 0
@@ -138,7 +141,7 @@ export function FundHistoryTrend({
   return (
     <section aria-label={title || (compact ? `近 ${days} 日官方净值走势` : '官方净值走势')}
       className={cn('relative overflow-hidden rounded-xl border border-[var(--card-border)] bg-[var(--card-bg)]/40',
-        !compact && 'p-5 md:p-6', !data.length && (compact ? 'h-20' : 'min-h-[16rem]'), className)}>
+        !compact && 'p-5 md:p-6', !data.length && (compact ? 'min-h-20' : 'min-h-[16rem]'), className)}>
       {!compact && (
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -155,7 +158,13 @@ export function FundHistoryTrend({
         </div>
       )}
       {ranges && <div className="mb-3">{ranges}</div>}
-      {!data.length ? (
+      {dateCheck === 'aligned' && <p className="px-1 py-2 text-xs text-theme-secondary">已按来源核对净值日期，仅调整图表展示。</p>}
+      {unverified ? (
+        <div role="status" className="flex flex-col items-center justify-center px-3 py-3 text-center text-sm text-warning">
+          <p>部分净值日期待核对，暂不绘制走势。</p>
+          {onRetry && <button type="button" onClick={onRetry} className="min-h-11 underline underline-offset-4">重新核对日期</button>}
+        </div>
+      ) : !data.length ? (
         <div role={error ? 'alert' : 'status'} className={cn('flex items-center justify-center px-4 text-center text-sm text-theme-secondary', compact ? 'h-full' : 'min-h-48')}>
           <div>
             <div>{error ? '历史净值暂时无法读取' : isLoading ? '历史净值正在同步' : '暂无已收录的官方净值记录'}</div>

@@ -132,3 +132,24 @@ func TestParseTradeAt(t *testing.T) {
 		t.Fatalf("expected invalid trade time for empty input, got %v", err)
 	}
 }
+
+func Test2027ExchangeClosuresAndPricingBoundaries(t *testing.T) {
+	for _, tc := range []struct{ last, open string }{
+		{"2026-12-31", "2027-01-04"}, {"2027-02-04", "2027-02-15"}, {"2027-04-02", "2027-04-06"},
+		{"2027-04-30", "2027-05-06"}, {"2027-06-08", "2027-06-10"}, {"2027-09-14", "2027-09-16"}, {"2027-09-30", "2027-10-08"},
+	} {
+		last, _ := time.ParseInLocation(time.DateOnly, tc.last, TradingLocation())
+		open, _ := time.ParseInLocation(time.DateOnly, tc.open, TradingLocation())
+		if !IsTradingDay(last) || !IsTradingDay(open) || GetNextTradingDay(last).Format(time.DateOnly) != tc.open || GetPreviousTradingDay(open).Format(time.DateOnly) != tc.last {
+			t.Errorf("wrong exchange boundary: %v", tc)
+		}
+		if got := ResolvePricingDate(last.Add(15 * time.Hour).UTC()).PricingDate; got != tc.open {
+			t.Errorf("after-close pricing %s: got %s, want %s", tc.last, got, tc.open)
+		}
+		for day := last.AddDate(0, 0, 1); day.Before(open); day = day.AddDate(0, 0, 1) {
+			if IsTradingDay(day) || GetMarketStatus(day.Add(10*time.Hour)).IsTrading {
+				t.Errorf("expected closed %v", day)
+			}
+		}
+	}
+}

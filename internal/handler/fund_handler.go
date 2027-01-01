@@ -73,6 +73,7 @@ type FundHandler struct {
 	rankingCandidates analysisRankingCandidateProvider
 	snapshotStore     analysisSnapshotReader
 	historyLoader     fundHistoryLoader
+	chartChecker      func(context.Context, domain.FundHistorySeries) domain.FundHistorySeries
 	coordinator       *service.FundAnalysisCoordinator
 	aiExplanation     *service.AIExplanationService
 }
@@ -97,6 +98,11 @@ func (h *FundHandler) SetFundHistoryLoader(loader fundHistoryLoader) {
 	if h != nil {
 		h.historyLoader = loader
 	}
+}
+
+// SetChartDateChecker enables non-destructive verification of anomalous chart dates.
+func (h *FundHandler) SetChartDateChecker(check func(context.Context, domain.FundHistorySeries) domain.FundHistorySeries) {
+	h.chartChecker = check
 }
 
 func (h *FundHandler) SetTransientFundDataLoader(loader *service.FundDataLoader) {
@@ -795,11 +801,17 @@ func (h *FundHandler) GetHistory(c *gin.Context) {
 			meta = buildResponseMeta("", "stale")
 		}
 	}
-	c.JSON(http.StatusOK, APIResponse{
-		Success: true,
-		Meta:    meta,
-		Data:    domain.FundHistorySeries{FundID: fundID, Days: days, Points: ensureFundHistorySlice(points)},
-	})
+	series := domain.FundHistorySeries{FundID: fundID, Days: days, Points: ensureFundHistorySlice(points)}
+	if h.chartChecker != nil && service.NeedsChartDateCheck(series) {
+		if meta != nil && meta.CacheStatus == "stale" {
+			series.DateCheck = "unverified"
+		} else {
+			checkCtx, cancel := context.WithTimeout(c.Request.Context(), 6*time.Second)
+			defer cancel()
+			series = h.chartChecker(checkCtx, series)
+		}
+	}
+	c.JSON(http.StatusOK, APIResponse{Success: true, Meta: meta, Data: series})
 }
 
 // GetHistoryBatch returns recent official daily NAV histories for multiple funds.
@@ -826,12 +838,25 @@ func (h *FundHandler) GetHistoryBatch(c *gin.Context) {
 	}
 
 	result := make(map[string]domain.FundHistorySeries, len(fundIDs))
+	// Never fan a large portfolio out into an unbounded number of provider requests.
+	checkCtx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
+	defer cancel()
+	checksLeft := 2
 	for _, fundID := range fundIDs {
-		result[fundID] = domain.FundHistorySeries{
+		series := domain.FundHistorySeries{
 			FundID: fundID,
 			Days:   days,
 			Points: ensureFundHistorySlice(historiesByFundID[fundID]),
 		}
+		if h.chartChecker != nil && service.NeedsChartDateCheck(series) {
+			if checksLeft > 0 && checkCtx.Err() == nil && validFundID(fundID) {
+				checksLeft--
+				series = h.chartChecker(checkCtx, series)
+			} else {
+				series.DateCheck = "unverified"
+			}
+		}
+		result[fundID] = series
 	}
 
 	c.JSON(http.StatusOK, APIResponse{Success: true, Data: result})

@@ -196,7 +196,10 @@ function HomeContent({
 
   const [manualRefresh, setManualRefresh] = useState(false)
   const [historyDays, setHistoryDays] = useState(30)
-  const { points: historyPoints, isLoading: isHistoryLoading, isStale: isHistoryStale, error: historyError, mutate: refreshHistory } = useFundHistory(displayFundId, historyDays)
+  const {
+    history: historySeries, points: historyPoints, isLoading: isHistoryLoading,
+    isStale: isHistoryStale, error: historyError, mutate: refreshHistory,
+  } = useFundHistory(displayFundId, historyDays)
 
   // 切换基金时使用 transition 避免阻塞
   const handleFundSelect = (fundId: string) => {
@@ -293,6 +296,7 @@ function HomeContent({
   const history = (
     <FundHistoryTrend
       points={historyPoints}
+      dateCheck={historySeries?.date_check}
       days={historyDays}
       onDaysChange={setHistoryDays}
       isLoading={isHistoryLoading}

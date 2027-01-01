@@ -230,6 +230,7 @@ func main() {
 	}
 	fundHandler.SetTransientFundDataLoader(fundDataLoader)
 	fundHandler.SetFundHistoryLoader(holdingHistoryRefresher.EnsureWindow)
+	fundHandler.SetChartDateChecker(holdingHistoryRefresher.CheckChartDates)
 	fundHandler.SetFundSectorStore(fundSectorStore)
 	if analysisSnapshotStore != nil {
 		fundHandler.SetAnalysisSnapshotStore(analysisSnapshotStore)

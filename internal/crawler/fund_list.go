@@ -31,8 +31,9 @@ func NewFundListCrawler() *FundListCrawler {
 	client := resty.New().
 		SetTimeout(60000000000). // 60 seconds
 		SetRetryCount(3).
+		SetRedirectPolicy(resty.NoRedirectPolicy()).
 		SetHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36").
-		SetHeader("Referer", "http://fund.eastmoney.com/")
+		SetHeader("Referer", "https://fund.eastmoney.com/")
 
 	return &FundListCrawler{
 		client: client,
@@ -50,7 +51,7 @@ func (c *FundListCrawler) SetDebug(enabled bool) {
 func (c *FundListCrawler) FetchAllFunds(ctx context.Context) ([]FundListItem, error) {
 	// Eastmoney fund list API - returns all funds
 	// Format: var r = [["000001","HXCZHH","华夏成长混合","混合型-偏股","HUAXIACHENGZHANGHUNHE"],...]
-	url := "http://fund.eastmoney.com/js/fundcode_search.js"
+	url := "https://fund.eastmoney.com/js/fundcode_search.js"
 
 	resp, err := c.client.R().
 		SetContext(ctx).
@@ -148,35 +149,51 @@ func (c *FundListCrawler) FetchPopularFunds(ctx context.Context) ([]FundListItem
 	return popularFunds, nil
 }
 
-// parseFundList parses the JavaScript fund list response.
-// Format: var r = [["000001","HXCZHH","华夏成长混合","混合型-偏股","HUAXIACHENGZHANGHUNHE"],...]
+var fundListPrefix = regexp.MustCompile(`^var\s+r\s*=\s*`)
+var fundListCode = regexp.MustCompile(`^[0-9]{6}$`)
+
+// FundListCodes rejects invalid rows rather than silently losing funds on import.
+func FundListCodes(funds []FundListItem) (map[string]struct{}, error) {
+	if len(funds) == 0 {
+		return nil, fmt.Errorf("empty fund list")
+	}
+	codes := make(map[string]struct{}, len(funds))
+	for i, fund := range funds {
+		if !fundListCode.MatchString(fund.Code) || fund.Code == "000000" {
+			return nil, fmt.Errorf("invalid fund code %q at row %d", fund.Code, i+1)
+		}
+		if _, exists := codes[fund.Code]; exists {
+			return nil, fmt.Errorf("duplicate fund code %s at row %d", fund.Code, i+1)
+		}
+		if strings.TrimSpace(fund.Name) == "" || strings.ContainsRune(fund.Name, '\uFFFD') {
+			return nil, fmt.Errorf("empty or invalid name for fund %s", fund.Code)
+		}
+		codes[fund.Code] = struct{}{}
+	}
+	return codes, nil
+}
+
+// The upstream returns a BOM-prefixed JavaScript assignment, not bare JSON.
 func (c *FundListCrawler) parseFundList(content string) ([]FundListItem, error) {
-	// Extract the JSON array from JavaScript
-	re := regexp.MustCompile(`var\s+r\s*=\s*(\[.+\])`)
-	matches := re.FindStringSubmatch(content)
-	if len(matches) < 2 {
+	content = strings.TrimSpace(strings.TrimPrefix(content, "\uFEFF"))
+	prefix := fundListPrefix.FindString(content)
+	if prefix == "" {
 		return nil, fmt.Errorf("cannot find fund array in response")
 	}
-
-	jsonStr := matches[1]
-
-	// Parse as array of arrays
 	var rawData [][]string
-	if err := json.Unmarshal([]byte(jsonStr), &rawData); err != nil {
+	if err := json.Unmarshal([]byte(strings.TrimSuffix(content[len(prefix):], ";")), &rawData); err != nil {
 		return nil, fmt.Errorf("JSON unmarshal failed: %w", err)
 	}
-
 	funds := make([]FundListItem, 0, len(rawData))
-	for _, item := range rawData {
-		if len(item) >= 4 {
-			funds = append(funds, FundListItem{
-				Code:     item[0],
-				Name:     item[2],
-				Type:     item[3],
-				FullName: item[2],
-			})
+	for i, item := range rawData {
+		if len(item) < 4 {
+			return nil, fmt.Errorf("incomplete fund list row %d: %d fields", i+1, len(item))
 		}
+		name := strings.TrimSpace(item[2])
+		funds = append(funds, FundListItem{Code: item[0], Name: name, Type: item[3], FullName: name})
 	}
-
+	if _, err := FundListCodes(funds); err != nil {
+		return nil, err
+	}
 	return funds, nil
 }

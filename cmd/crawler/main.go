@@ -113,19 +113,12 @@ func main() {
 
 		log.Printf("📊 Found %d funds in list", len(funds))
 
-		// Apply limit
-		if *limit > 0 && len(funds) > *limit {
-			funds = funds[:*limit]
-			log.Printf("📉 Limited to %d funds", *limit)
-		}
-
-		// Extract codes
-		fundCodes = make([]string, len(funds))
-		for i, f := range funds {
-			fundCodes[i] = f.Code
-		}
-
 		if *catalogOnly {
+			plan, err := prepareCatalogImport(funds, *listMode, *limit)
+			if err != nil {
+				log.Fatalf("❌ Invalid fund catalog: %v", err)
+			}
+
 			log.Println("🔧 Connecting to PostgreSQL database...")
 			cfg := database.DefaultConfig()
 			db, err := database.InitDB(cfg, database.AllModels()...)
@@ -138,8 +131,7 @@ func main() {
 			dbCtx, dbCancel := context.WithTimeout(context.Background(), 30*time.Minute)
 			defer dbCancel()
 
-			markMissing := *listMode == "all" && *limit == 0
-			stats, err := saveFundCatalogEntries(dbCtx, db, funds, markMissing)
+			stats, err := saveFundCatalogEntries(dbCtx, db, plan)
 			if err != nil {
 				log.Fatalf("❌ Failed to save fund catalog: %v", err)
 			}
@@ -151,6 +143,18 @@ func main() {
 				stats.MarkedMissing,
 			)
 			return
+		}
+
+		// Apply limit
+		if *limit > 0 && len(funds) > *limit {
+			funds = funds[:*limit]
+			log.Printf("📉 Limited to %d funds", *limit)
+		}
+
+		// Extract codes
+		fundCodes = make([]string, len(funds))
+		for i, f := range funds {
+			fundCodes[i] = f.Code
 		}
 	} else if *codes != "" {
 		// Use provided codes
@@ -343,11 +347,7 @@ type catalogSaveStats struct {
 	MarkedMissing int64
 }
 
-func saveFundCatalogEntries(ctx context.Context, db *gorm.DB, funds []crawler.FundListItem, markMissing bool) (catalogSaveStats, error) {
-	if len(funds) == 0 {
-		return catalogSaveStats{}, nil
-	}
-
+func writeFundCatalogEntries(tx *gorm.DB, funds []crawler.FundListItem, markMissing bool) (catalogSaveStats, error) {
 	const batchSize = 1000
 	upsertClause := clause.OnConflict{
 		Columns:   []clause.Column{{Name: "id"}},
@@ -383,19 +383,18 @@ func saveFundCatalogEntries(ctx context.Context, db *gorm.DB, funds []crawler.Fu
 			})
 		}
 
-		if err := db.WithContext(ctx).Clauses(upsertClause).CreateInBatches(&rows, len(rows)).Error; err != nil {
+		if err := tx.Clauses(upsertClause).CreateInBatches(&rows, len(rows)).Error; err != nil {
 			return stats, fmt.Errorf("failed to upsert fund catalog batch %d-%d: %w", start+1, end, err)
 		}
 
 		stats.Upserted += len(rows)
 		if stats.Upserted%5000 == 0 || stats.Upserted == len(funds) {
-			log.Printf("   💾 Progress: %d/%d catalog records saved...", stats.Upserted, len(funds))
+			log.Printf("   💾 Progress: %d/%d catalog records staged...", stats.Upserted, len(funds))
 		}
 	}
 
 	if markMissing && len(remoteCodes) > 0 {
-		result := db.WithContext(ctx).
-			Model(&database.Fund{}).
+		result := tx.Model(&database.Fund{}).
 			Where("id NOT IN ?", remoteCodes).
 			Where("id NOT IN (SELECT fund_id FROM fund_valuation_profiles)").
 			Updates(map[string]interface{}{

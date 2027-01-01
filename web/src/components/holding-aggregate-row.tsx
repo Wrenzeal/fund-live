@@ -29,7 +29,7 @@ export function HoldingAggregateRow({ aggregate, metricScope, estimateMetrics, h
     </div>
     {isExpanded && <div className="space-y-4 border-t border-[var(--card-border)] p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-theme-secondary"><span>剩余成本 {holdingMoney(Number(aggregate.total_principal))}{metrics.partial ? ` · 已计价成本 ${holdingMoney(metrics.principal)}` : ''}</span><Link href={`/observations/${aggregate.fund_id}`} className="text-[var(--accent-primary)] underline underline-offset-4">公告与资料</Link></div>
-      <details className="text-sm text-theme-secondary"><summary className="min-h-11 cursor-pointer py-3">近 {history?.days || 15} 日官方净值</summary><FundHistoryTrend points={history?.points || []} days={history?.days || 15} compact isLoading={isHistoryLoading} /></details>
+      <details className="text-sm text-theme-secondary"><summary className="min-h-11 cursor-pointer py-3">近 {history?.days || 15} 日官方净值</summary><FundHistoryTrend points={history?.points || []} dateCheck={history?.date_check} days={history?.days || 15} compact isLoading={isHistoryLoading} /></details>
       <h4 className="text-sm font-semibold text-theme-primary">分笔记录与操作</h4>{children}
     </div>}
   </article>

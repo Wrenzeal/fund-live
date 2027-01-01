@@ -1735,3 +1735,45 @@ func TestHistoryFailureKeepsPartialRecordsAndSignalsDegradation(t *testing.T) {
 		t.Fatalf("unexpected loader calls: %d", calls)
 	}
 }
+
+func TestChartChecksBoundedAcrossSingleAndBatch(t *testing.T) {
+	repo := repository.NewMemoryFundRepository()
+	for _, id := range []string{"005827", "019204", "029367", "000001"} {
+		date := "2026-09-13"
+		if id == "000001" {
+			date = "2026-09-14"
+		}
+		if err := repo.SaveFundHistory(t.Context(), &domain.FundHistory{FundID: id, Date: date, NetAssetVal: decimal.NewFromInt(1)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := NewFundHandler(nil, repo, nil)
+	calls := 0
+	h.SetChartDateChecker(func(ctx context.Context, series domain.FundHistorySeries) domain.FundHistorySeries {
+		calls++
+		if _, ok := ctx.Deadline(); !ok {
+			t.Error("missing verification deadline")
+		}
+		series.DateCheck = "aligned"
+		return series
+	})
+	r := gin.New()
+	r.GET("/fund/:id/history", h.GetHistory)
+	r.GET("/history/fund", h.GetHistoryBatch)
+	for _, tc := range []struct {
+		path             string
+		checks, deferred int
+	}{
+		{"/fund/005827/history?days=30", 1, 0},
+		{"/fund/005827/history?days=1", 0, 0},
+		{"/fund/000001/history?days=30", 0, 0},
+		{"/history/fund?fund_ids=005827,019204,029367,000001&days=15", 2, 1},
+	} {
+		calls = 0
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		if rec.Code != http.StatusOK || calls != tc.checks || strings.Count(rec.Body.String(), `"date_check":"aligned"`) != tc.checks || strings.Count(rec.Body.String(), `"date_check":"unverified"`) != tc.deferred {
+			t.Fatalf("path=%s calls=%d body=%s", tc.path, calls, rec.Body.String())
+		}
+	}
+}

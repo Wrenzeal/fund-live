@@ -161,9 +161,10 @@ type FundHistory struct {
 
 // FundHistorySeries groups official daily NAV snapshots for charting.
 type FundHistorySeries struct {
-	FundID string        `json:"fund_id"`
-	Days   int           `json:"days"`
-	Points []FundHistory `json:"points"`
+	DateCheck string        `json:"date_check,omitempty"` // aligned: read-only source projection; unverified: retain stored data with a warning
+	FundID    string        `json:"fund_id"`
+	Days      int           `json:"days"`
+	Points    []FundHistory `json:"points"`
 }
 
 // FundHistoryLookupKey identifies a single official NAV snapshot.

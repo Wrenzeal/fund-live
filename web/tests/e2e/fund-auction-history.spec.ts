@@ -281,3 +281,24 @@ test('failed upstream refresh keeps available NAVs visible with a retry action',
   await page.getByRole('button', { name: '重试历史净值' }).click()
   await expect(page.getByText(/历史净值更新失败/)).toHaveCount(0)
 })
+
+test('unverified NAV dates suppress interval changes until a verified chart is returned', async ({ page }) => {
+  await mockAuction(page)
+  let aligned = false
+  await page.route('**/fund/005827/history?days=30', route => route.fulfill({ json: { success: true, data: {
+    fund_id: '005827', days: 30, date_check: aligned ? 'aligned' : 'unverified', points: [
+      { date: aligned ? '2026-09-14' : '2026-09-13', net_asset_val: '1.4' },
+      { date: '2026-09-15', net_asset_val: '1.5' },
+    ],
+  } } }))
+  await page.goto('/?fund=005827')
+  const panel = page.getByRole('region', { name: '近 30 日官方净值' })
+  await expect(panel).toContainText('部分净值日期待核对')
+  await expect(panel).not.toContainText('+7.14%')
+  await expect(panel.locator('.recharts-area-curve')).toHaveCount(0)
+  aligned = true
+  await panel.getByRole('button', { name: '重新核对日期' }).click()
+  await expect(panel).toContainText('已按来源核对净值日期')
+  await expect(panel).toContainText('2026-09-14')
+  await expect(panel).toContainText('+7.14%')
+})

@@ -261,6 +261,7 @@ export interface FundHistoryPoint {
 }
 
 export interface FundHistorySeries {
+    date_check?: 'aligned' | 'unverified'
     fund_id: string
     days: number
     points: FundHistoryPoint[]
