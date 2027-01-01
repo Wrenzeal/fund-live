@@ -11,6 +11,7 @@ interface FundHistoryTrendProps {
   onDaysChange?: (days: number) => void
   compact?: boolean
   isLoading?: boolean
+  isStale?: boolean
   error?: Error | null
   onRetry?: () => void
   className?: string
@@ -98,6 +99,7 @@ export function FundHistoryTrend({
   onDaysChange,
   compact = false,
   isLoading = false,
+  isStale = false,
   error,
   onRetry,
   className,
@@ -178,7 +180,7 @@ export function FundHistoryTrend({
             </div>
           </dl>
         )}
-        {error && <div role="alert" className="mb-3 text-sm text-theme-secondary">历史净值更新失败，当前显示上次读取的记录。{onRetry && <button type="button" onClick={onRetry} className="ml-2 min-h-11 underline underline-offset-4">重试历史净值</button>}</div>}
+        {(error || isStale) && <div role="alert" className="mb-3 text-sm text-theme-secondary">历史净值更新失败，当前显示上次读取的记录。{onRetry && <button type="button" onClick={onRetry} className="ml-2 min-h-11 underline underline-offset-4">重试历史净值</button>}</div>}
 
         <div className={cn('w-full', compact ? 'h-36 sm:h-40' : 'h-56')}>
           <ResponsiveContainer width="100%" height="100%" minWidth={compact ? 120 : 240} minHeight={compact ? 72 : 180}>

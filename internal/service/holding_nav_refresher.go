@@ -103,6 +103,38 @@ func validateOfficialHistory(fundID string, rows []domain.FundHistory) error {
 	return nil
 }
 
+// EnsureWindow is for public charts. The separate Ensure method retains the
+// bounded date-repair and historical confirmation rules used by the ledger.
+func (s *HoldingNAVRefresher) EnsureWindow(ctx context.Context, fundID string, days int, stored []domain.FundHistory) error {
+	if days < 1 || days > 180 {
+		return fmt.Errorf("invalid NAV window: %d", days)
+	}
+	rows, err := s.fetch(ctx, fundID)
+	if err != nil {
+		return err
+	}
+	if rows[len(rows)-1].Date > time.Now().In(officialNAVSyncLocation).Format(time.DateOnly) {
+		return fmt.Errorf("official NAV response includes future records")
+	}
+	// Retain the original cold-start minimum even for a one-day lookup.
+	rows = rows[max(0, len(rows)-max(30, days)):]
+	// Avoid repeated no-op writes for young funds with shorter published histories.
+	existing := make(map[string]bool, len(stored))
+	for _, row := range stored {
+		existing[row.Date] = true
+	}
+	missing := make([]domain.FundHistory, 0, len(rows))
+	for _, row := range rows {
+		if !existing[row.Date] {
+			missing = append(missing, row)
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	return s.repo.InsertMissingFundHistories(ctx, fundID, missing)
+}
+
 func (s *HoldingNAVRefresher) Ensure(ctx context.Context, fundID string, dates []string) error {
 	rows, err := s.fetch(ctx, fundID)
 	if err != nil {

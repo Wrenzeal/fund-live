@@ -196,7 +196,7 @@ function HomeContent({
 
   const [manualRefresh, setManualRefresh] = useState(false)
   const [historyDays, setHistoryDays] = useState(30)
-  const { points: historyPoints, isLoading: isHistoryLoading, error: historyError, mutate: refreshHistory } = useFundHistory(displayFundId, historyDays)
+  const { points: historyPoints, isLoading: isHistoryLoading, isStale: isHistoryStale, error: historyError, mutate: refreshHistory } = useFundHistory(displayFundId, historyDays)
 
   // 切换基金时使用 transition 避免阻塞
   const handleFundSelect = (fundId: string) => {
@@ -297,6 +297,7 @@ function HomeContent({
       onDaysChange={setHistoryDays}
       isLoading={isHistoryLoading}
       error={historyError}
+      isStale={isHistoryStale}
       onRetry={() => { void refreshHistory().catch(() => undefined) }}
       title={`近 ${historyDays} 日官方净值`}
       description="按最近公布的净值记录计算，不含盘中估算。"

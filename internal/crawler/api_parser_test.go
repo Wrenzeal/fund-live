@@ -62,3 +62,9 @@ func TestParseNavTrendFallsBackToComputedDailyReturnWhenEquityReturnMissing(t *t
 		t.Fatalf("daily return = %s, want 10", histories[1].DailyReturn.String())
 	}
 }
+
+func TestParsePingzhongJSRejectsDifferentShareCode(t *testing.T) {
+	if _, err := NewEastmoneyAPIParser().ParsePingzhongJS(`var fS_code = "007639";`, "029367"); err == nil {
+		t.Fatal("another share class must not supply this fund's NAVs")
+	}
+}

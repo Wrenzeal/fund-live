@@ -1482,7 +1482,7 @@ func TestGetHistoryHydratesMissingOfficialHistoryOnDemand(t *testing.T) {
 	fundRepo := repository.NewMemoryFundRepository()
 	handler := NewFundHandler(nil, fundRepo, nil)
 	calls := 0
-	handler.SetFundHistoryLoader(func(ctx context.Context, fundID string, dates []string) error {
+	handler.SetFundHistoryLoader(func(ctx context.Context, fundID string, days int, stored []domain.FundHistory) error {
 		calls++
 		return fundRepo.SaveFundHistory(ctx, &domain.FundHistory{FundID: fundID, Date: "2026-12-18", NetAssetVal: decimal.RequireFromString("1.2345")})
 	})
@@ -1659,5 +1659,79 @@ func TestGetHistoryBatchLegacyRouteStillReturnsSeries(t *testing.T) {
 	}
 	if len(response.Data["005827"].Points) != 1 {
 		t.Fatalf("response data = %+v", response.Data)
+	}
+}
+
+func TestHistoryWindowShortAndStaleAreRepairedButFullRangeStaysLocal(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for _, tc := range []struct {
+		name, date, query string
+		count, wantDays   int
+	}{
+		{"partial", "2025-01-01", "90", 30, 90},
+		{"stale", "2025-01-01", "30", 30, 30},
+		{"bounded", "2025-01-01", "999", 30, 180},
+		{"current", time.Now().In(trading.TradingLocation()).Format("2006-01-02"), "30", 30, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := repository.NewMemoryFundRepository()
+			end, _ := time.Parse(time.DateOnly, tc.date)
+			for i := 0; i < tc.count; i++ {
+				if err := repo.SaveFundHistory(t.Context(), &domain.FundHistory{FundID: "029367", Date: end.AddDate(0, 0, -i).Format(time.DateOnly), NetAssetVal: decimal.NewFromInt(1)}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h := NewFundHandler(nil, repo, nil)
+			got := 0
+			h.SetFundHistoryLoader(func(ctx context.Context, id string, days int, stored []domain.FundHistory) error {
+				got = days
+				return repo.SaveFundHistory(ctx, &domain.FundHistory{FundID: id, Date: "2025-02-03", NetAssetVal: decimal.NewFromInt(2)})
+			})
+			r := gin.New()
+			r.GET("/fund/:id/history", h.GetHistory)
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/fund/029367/history?days="+tc.query, nil))
+			var response struct {
+				Data domain.FundHistorySeries `json:"data"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+				t.Fatal(err)
+			}
+			points := response.Data.Points
+			if got != tc.wantDays || rec.Code != 200 || len(points) == 0 || (got != 0 && points[len(points)-1].Date != "2025-02-03") {
+				t.Fatalf("loader days=%d body=%s", got, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestHistoryFailureKeepsPartialRecordsAndSignalsDegradation(t *testing.T) {
+	repo := repository.NewMemoryFundRepository()
+	if err := repo.SaveFundHistory(t.Context(), &domain.FundHistory{FundID: "019204", Date: "2025-12-16", NetAssetVal: decimal.NewFromInt(1)}); err != nil {
+		t.Fatal(err)
+	}
+	h := NewFundHandler(nil, repo, nil)
+	calls := 0
+	h.SetFundHistoryLoader(func(context.Context, string, int, []domain.FundHistory) error {
+		calls++
+		return errors.New("upstream test failure")
+	})
+	r := gin.New()
+	r.GET("/fund/:id/history", h.GetHistory)
+	for _, tc := range []struct {
+		id     string
+		status int
+	}{{"019204", 200}, {"029367", 503}, {"bad", 400}} {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/fund/"+tc.id+"/history?days=90", nil))
+		if rec.Code != tc.status || strings.Contains(rec.Body.String(), "upstream test failure") {
+			t.Fatalf("%s status=%d body=%s", tc.id, rec.Code, rec.Body.String())
+		}
+		if tc.status == 200 && (!strings.Contains(rec.Body.String(), `"cache_status":"stale"`) || !strings.Contains(rec.Body.String(), "2025-12-16")) {
+			t.Fatal(rec.Body.String())
+		}
+	}
+	if calls != 2 {
+		t.Fatalf("unexpected loader calls: %d", calls)
 	}
 }

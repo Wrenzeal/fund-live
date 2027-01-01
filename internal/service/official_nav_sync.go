@@ -14,6 +14,8 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
+const officialNAVSyncHour = 23
+
 var officialNAVSyncLocation = trading.TradingLocation()
 
 type officialNAVHistoryCrawler interface {
@@ -50,7 +52,7 @@ func NewOfficialNAVSyncService(
 		location:        officialNAVSyncLocation,
 		now:             time.Now,
 		maxConcurrency:  6,
-		syncHour:        23,
+		syncHour:        officialNAVSyncHour,
 	}
 }
 
@@ -121,11 +123,19 @@ func (s *OfficialNAVSyncService) shouldSyncImmediately(ctx context.Context) bool
 }
 
 func (s *OfficialNAVSyncService) expectedOfficialNAVDate(now time.Time) string {
-	local := now.In(s.location)
-	if trading.IsTradingDay(local) && local.Hour() >= s.syncHour {
-		return time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, s.location).Format("2006-01-02")
+	return expectedNAVDate(now.In(s.location), s.syncHour)
+}
+
+// ExpectedNAVDate shares the nightly sync cutoff with on-demand chart reads.
+func ExpectedNAVDate(now time.Time) string {
+	return expectedNAVDate(now.In(officialNAVSyncLocation), officialNAVSyncHour)
+}
+
+func expectedNAVDate(local time.Time, hour int) string {
+	if trading.IsTradingDay(local) && local.Hour() >= hour {
+		return local.Format(time.DateOnly)
 	}
-	return trading.GetPreviousTradingDay(local).Format("2006-01-02")
+	return trading.GetPreviousTradingDay(local).Format(time.DateOnly)
 }
 
 func (s *OfficialNAVSyncService) nextRunAt(now time.Time) time.Time {

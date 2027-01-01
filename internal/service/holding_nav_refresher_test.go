@@ -90,3 +90,50 @@ func TestCorrectedNAVRefreshesOnlySafeAutomaticShares(t *testing.T) {
 		t.Fatal("reinvested shares were overwritten")
 	}
 }
+
+func TestEnsureWindowOnlyAddsMissingVerifiedDates(t *testing.T) {
+	const id = "029367"
+	repo := repository.NewMemoryFundRepository()
+	end := time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC)
+	var rows []domain.FundHistory
+	for i := 199; i >= 0; i-- {
+		rows = append(rows, domain.FundHistory{FundID: id, Date: end.AddDate(0, 0, -i).Format(time.DateOnly), NetAssetVal: decimal.NewFromInt(1)})
+	}
+	old := rows[199]
+	old.NetAssetVal = decimal.NewFromInt(7)
+	if err := repo.SaveFundHistory(t.Context(), &old); err != nil {
+		t.Fatal(err)
+	}
+	source := stubOfficialNAVHistoryCrawler{histories: map[string][]domain.FundHistory{id: rows}}
+	s := NewHoldingNAVRefresher(repo, source)
+	for _, n := range []int{30, 90, 180, 180} {
+		if err := s.EnsureWindow(t.Context(), id, n, nil); err != nil {
+			t.Fatal(err)
+		}
+		got, err := repo.ListFundHistoriesByFundIDs(t.Context(), []string{id}, 180)
+		if err != nil || len(got[id]) != n || got[id][0].Date != rows[len(rows)-n].Date || !got[id][n-1].NetAssetVal.Equal(old.NetAssetVal) {
+			t.Fatalf("window %d, length %d, error=%v", n, len(got[id]), err)
+		}
+	}
+	if err := s.EnsureWindow(t.Context(), id, 181, nil); err == nil {
+		t.Fatal("unbounded window accepted")
+	}
+}
+
+func TestEnsureWindowRejectsInvalidSourceBeforeAnyWrite(t *testing.T) {
+	for _, bad := range []domain.FundHistory{
+		{FundID: "000002", Date: "2025-02-04", NetAssetVal: decimal.NewFromInt(1)},
+		{FundID: "000001", Date: "2025-02-04"},
+		{FundID: "000001", Date: "2025-02-03", NetAssetVal: decimal.NewFromInt(1)},
+		{FundID: "000001", Date: "2999-02-03", NetAssetVal: decimal.NewFromInt(1)},
+	} {
+		repo := repository.NewMemoryFundRepository()
+		s := NewHoldingNAVRefresher(repo, stubOfficialNAVHistoryCrawler{histories: map[string][]domain.FundHistory{"000001": {{FundID: "000001", Date: "2025-02-03", NetAssetVal: decimal.NewFromInt(1)}, bad}}})
+		if err := s.EnsureWindow(t.Context(), "000001", 30, nil); err == nil {
+			t.Fatal("invalid payload accepted")
+		}
+		if latest, err := repo.GetLatestFundHistory(t.Context(), "000001"); err != nil || latest != nil {
+			t.Fatal("unexpected write")
+		}
+	}
+}

@@ -229,9 +229,7 @@ func main() {
 		observationHandler = handler.NewFundObservationHandler(fundRepo, fundResolver)
 	}
 	fundHandler.SetTransientFundDataLoader(fundDataLoader)
-	fundHandler.SetFundHistoryLoader(func(ctx context.Context, fundID string, dates []string) error {
-		return holdingHistoryRefresher.Ensure(ctx, fundID, dates)
-	})
+	fundHandler.SetFundHistoryLoader(holdingHistoryRefresher.EnsureWindow)
 	fundHandler.SetFundSectorStore(fundSectorStore)
 	if analysisSnapshotStore != nil {
 		fundHandler.SetAnalysisSnapshotStore(analysisSnapshotStore)

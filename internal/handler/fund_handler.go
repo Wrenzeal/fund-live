@@ -37,7 +37,7 @@ type holdingsDisplayResolver interface {
 	ResolveDisplayHoldings(ctx context.Context, fundID string, fundName string) (*domain.FundHoldingsDisplay, error)
 }
 
-type fundHistoryLoader func(context.Context, string, []string) error
+type fundHistoryLoader func(context.Context, string, int, []domain.FundHistory) error
 
 type analysisRankingCandidateProvider interface {
 	ListRankingCandidateFundIDs(ctx context.Context, limit int) ([]string, error)
@@ -92,7 +92,7 @@ func NewFundHandler(
 	}
 }
 
-// SetTransientFundDataLoader overrides the transient fund data loader used by read-only fund endpoints.
+// SetFundHistoryLoader wires bounded backfill for a single public NAV series.
 func (h *FundHandler) SetFundHistoryLoader(loader fundHistoryLoader) {
 	if h != nil {
 		h.historyLoader = loader
@@ -755,10 +755,10 @@ func (h *FundHandler) GetAnalysisBatch(c *gin.Context) {
 // GET /api/v1/fund/:id/history?days=30
 func (h *FundHandler) GetHistory(c *gin.Context) {
 	fundID := strings.TrimSpace(c.Param("id"))
-	if fundID == "" {
+	if !validFundID(fundID) {
 		c.JSON(http.StatusBadRequest, APIResponse{
 			Success: false,
-			Error:   &APIError{Code: "INVALID_FUND_ID", Message: "Fund ID is required"},
+			Error:   &APIError{Code: "INVALID_FUND_ID", Message: "A six-digit fund ID is required"},
 		})
 		return
 	}
@@ -773,28 +773,32 @@ func (h *FundHandler) GetHistory(c *gin.Context) {
 		return
 	}
 
-	if len(historiesByFundID[fundID]) == 0 && h.historyLoader != nil {
+	points := historiesByFundID[fundID]
+	var meta *APIMeta
+	if h.historyLoader != nil && (len(points) < days || points[len(points)-1].Date < service.ExpectedNAVDate(time.Now())) {
 		loadCtx, cancel := context.WithTimeout(c.Request.Context(), 15*time.Second)
-		loadErr := h.historyLoader(loadCtx, fundID, nil)
-		cancel()
-		if loadErr != nil {
-			c.JSON(http.StatusServiceUnavailable, APIResponse{Success: false, Error: &APIError{Code: "FUND_HISTORY_UNAVAILABLE", Message: loadErr.Error()}})
-			return
+		defer cancel()
+		loadErr := h.historyLoader(loadCtx, fundID, days, points)
+		if loadErr == nil {
+			updated, readErr := h.fundRepo.ListFundHistoriesByFundIDs(loadCtx, []string{fundID}, days)
+			loadErr = readErr
+			if readErr == nil && len(updated[fundID]) > 0 {
+				points = updated[fundID]
+			}
 		}
-		historiesByFundID, err = h.fundRepo.ListFundHistoriesByFundIDs(c.Request.Context(), []string{fundID}, days)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, APIResponse{Success: false, Error: &APIError{Code: "FUND_HISTORY_FAILED", Message: err.Error()}})
-			return
+		if loadErr != nil {
+			log.Printf("official NAV backfill failed for %s (%d): %v", fundID, days, loadErr)
+			if len(points) == 0 {
+				c.JSON(http.StatusServiceUnavailable, APIResponse{Success: false, Error: &APIError{Code: "FUND_HISTORY_UNAVAILABLE", Message: "Official NAV history is temporarily unavailable"}})
+				return
+			}
+			meta = buildResponseMeta("", "stale")
 		}
 	}
-
 	c.JSON(http.StatusOK, APIResponse{
 		Success: true,
-		Data: domain.FundHistorySeries{
-			FundID: fundID,
-			Days:   days,
-			Points: ensureFundHistorySlice(historiesByFundID[fundID]),
-		},
+		Meta:    meta,
+		Data:    domain.FundHistorySeries{FundID: fundID, Days: days, Points: ensureFundHistorySlice(points)},
 	})
 }
 

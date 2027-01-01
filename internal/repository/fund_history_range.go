@@ -3,11 +3,13 @@ package repository
 import (
 	"context"
 	"fmt"
+	"time"
+
 	"github.com/RomaticDOG/fund/internal/database"
 	"github.com/RomaticDOG/fund/internal/domain"
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
-	"time"
+	"gorm.io/gorm/clause"
 )
 
 func validateFundHistoryRange(fundID, start, end string, rows []domain.FundHistory) error {
@@ -65,4 +67,50 @@ func (r *PostgresFundRepository) ReplaceFundHistoryRange(ctx context.Context, fu
 		}
 		return nil
 	})
+}
+
+// An upstream window can be shorter or older than the local one. Never delete
+// dates or overwrite corrections just because a chart requested a wider range.
+func (r *MemoryFundRepository) InsertMissingFundHistories(ctx context.Context, id string, rows []domain.FundHistory) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	if err := validateFundHistoryRange(id, rows[0].Date, rows[len(rows)-1].Date, rows); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	existing := make(map[string]bool, len(r.history[id]))
+	for _, row := range r.history[id] {
+		existing[row.Date] = true
+	}
+	for _, row := range rows {
+		if !existing[row.Date] {
+			r.history[id] = append(r.history[id], row)
+		}
+	}
+	return nil
+}
+
+func (r *PostgresFundRepository) InsertMissingFundHistories(ctx context.Context, id string, rows []domain.FundHistory) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	if err := validateFundHistoryRange(id, rows[0].Date, rows[len(rows)-1].Date, rows); err != nil {
+		return err
+	}
+	records := make([]database.FundHistory, 0, len(rows))
+	for _, row := range rows {
+		date, err := time.Parse(time.DateOnly, row.Date)
+		if err != nil {
+			return err
+		}
+		records = append(records, database.FundHistory{FundID: id, Date: date, NetAssetVal: row.NetAssetVal, AccumVal: row.AccumVal, DailyReturn: row.DailyReturn})
+	}
+	return r.db.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns: []clause.Column{{Name: "fund_id"}, {Name: "date"}}, DoNothing: true,
+	}).Create(&records).Error
 }

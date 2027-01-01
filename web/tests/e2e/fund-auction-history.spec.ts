@@ -266,3 +266,18 @@ test('a repeating warming response keeps retrying until disclosure arrives', asy
   await expect(basis).toContainText('7.56%', { timeout: 16000 })
   expect(reads).toBe(3)
 })
+
+test('failed upstream refresh keeps available NAVs visible with a retry action', async ({ page }) => {
+  await mockAuction(page)
+  let failed = true
+  await page.route('**/fund/005827/history?days=30', route => route.fulfill({ json: {
+    success: true, meta: { cache_status: failed ? 'stale' : '' },
+    data: { fund_id: '005827', days: 30, points: [{ date: '2026-10-30', net_asset_val: '1.1234' }] },
+  } }))
+  await page.goto('/?fund=005827')
+  await expect(page.getByText('最新净值').locator('..')).toContainText('1.1234')
+  await expect(page.getByText(/历史净值更新失败/)).toBeVisible()
+  failed = false
+  await page.getByRole('button', { name: '重试历史净值' }).click()
+  await expect(page.getByText(/历史净值更新失败/)).toHaveCount(0)
+})

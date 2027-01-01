@@ -39,6 +39,9 @@ type FundDetailFromJS struct {
 // ParsePingzhongJS parses the pingzhongdata/{code}.js response.
 // This file contains multiple var assignments with fund data.
 func (p *EastmoneyAPIParser) ParsePingzhongJS(jsContent string, fundCode string) (*FundDetailFromJS, error) {
+	if sourceCode := p.extractVar(jsContent, "fS_code"); sourceCode != "" && sourceCode != fundCode {
+		return nil, fmt.Errorf("fund code mismatch: requested %s, received %s", fundCode, sourceCode)
+	}
 	result := &FundDetailFromJS{
 		Code: fundCode,
 	}

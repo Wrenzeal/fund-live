@@ -954,6 +954,7 @@ export function useFundHistory(fundId: string | null, days = 30) {
 
     return {
         history: data?.data,
+        isStale: data?.meta?.cache_status === 'stale',
         points: data?.data?.points || [],
         days: data?.data?.days ?? normalizedDays,
         isLoading,

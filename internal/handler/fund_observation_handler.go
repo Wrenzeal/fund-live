@@ -25,7 +25,7 @@ func NewFundObservationHandler(fundRepo domain.FundRepository, resolver service.
 
 func (h *FundObservationHandler) Get(c *gin.Context) {
 	fundID := c.Param("id")
-	if !validObservationFundID(fundID) {
+	if !validFundID(fundID) {
 		c.JSON(http.StatusBadRequest, APIResponse{Success: false, Error: &APIError{Code: "INVALID_FUND_ID", Message: "请输入六位基金代码。"}})
 		return
 	}
@@ -42,7 +42,7 @@ func (h *FundObservationHandler) Get(c *gin.Context) {
 	c.JSON(http.StatusOK, APIResponse{Success: true, Data: gin.H{"fund": fund, "observation": observation}})
 }
 
-func validObservationFundID(value string) bool {
+func validFundID(value string) bool {
 	if len(value) != 6 {
 		return false
 	}
