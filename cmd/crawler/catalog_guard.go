@@ -13,8 +13,8 @@ import (
 )
 
 const (
-	minCatalogSize         = 20000 // Also protects a first sync with no database baseline.
-	minCatalogBaseline     = 1000  // A handful of manually added funds is not representative.
+	minCatalogSize         = domain.MinFullCatalogSize // Also protects a first sync with no database baseline.
+	minCatalogBaseline     = 1000                      // A handful of manually added funds is not representative.
 	minCatalogRetentionPct = 90
 	minDistinctNamesPct    = 95 // Different share codes can legitimately share a name.
 )

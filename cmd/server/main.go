@@ -200,7 +200,12 @@ func main() {
 	analysisCoordinator := service.NewFundAnalysisCoordinator(valuationService, fundRepo, fundResolver, fundSectorStore)
 	analysisCoordinator.SetQuantEventStore(quantEventStore)
 
+	var qualityMonitor *service.QualityMonitor
+	qualityCtx, stopQuality := context.WithCancel(context.Background())
+	defer stopQuality()
 	if dbInstance != nil {
+		qualityMonitor = service.NewQualityMonitor(dbInstance)
+		go qualityMonitor.Run(qualityCtx)
 		officialNavSync := service.NewOfficialNAVSyncService(fundRepo, fundHoldingRepo, favoriteRepo, watchlistRepo)
 		officialNavSync.SetConfirmationHistoryLoader(holdingHistoryRefresher.Ensure)
 		officialNavSync.Start(context.Background())
@@ -384,6 +389,7 @@ func main() {
 		admin.Use(middleware.RequireAuth(authService, authConfig.CookieName))
 		admin.Use(middleware.RequireAdmin())
 		{
+			admin.GET("/data-quality", handler.DataQuality(qualityMonitor))
 			admin.GET("/funds/classification-options", fundHandler.GetClassificationOptions)
 			admin.GET("/funds/:id/classification", fundHandler.GetClassificationOverride)
 			admin.PUT("/funds/:id/classification", fundHandler.UpdateClassificationOverride)
@@ -494,6 +500,7 @@ func main() {
 		log.Fatalf("Server forced to shutdown: %v", err)
 	}
 
+	stopQuality()
 	// Close database connection
 	if err := database.Close(); err != nil {
 		log.Printf("Error closing database: %v", err)

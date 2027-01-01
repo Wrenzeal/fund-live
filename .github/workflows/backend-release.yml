@@ -50,6 +50,19 @@ jobs:
           python3 -B -m unittest discover -s deploy/backend -v
       - name: Test Go packages on a UTC host
         run: TZ=UTC go test -mod=readonly ./...
+      - name: Check the read-only quality scan on an isolated PostgreSQL
+        run: |
+          set -euo pipefail
+          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          db=$(docker run --rm -d -p 127.0.0.1::5432 -e POSTGRES_PASSWORD postgres:15-alpine)
+          trap 'docker stop "$db" >/dev/null' EXIT
+          export FUNDLIVE_QUALITY_TEST_PORT="$(docker port "$db" 5432/tcp | cut -d: -f2)"
+          test -n "$FUNDLIVE_QUALITY_TEST_PORT"
+          for attempt in $(seq 1 30); do
+            if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/dev/null; then break; fi
+            sleep 1
+          done
+          PGPASSWORD="$POSTGRES_PASSWORD" go test -mod=readonly ./internal/service -run '^TestQualityPostgres$' -count=1 -v
       - name: Vet Go packages
         run: go vet -mod=readonly ./...
       - name: Verify module checksums

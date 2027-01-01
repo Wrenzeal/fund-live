@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { Bell, Bug, Check, ChevronDown, Layers3, Loader2, LogOut, Radio, ShieldCheck, ShieldUser, Wallet } from 'lucide-react'
+import { Bell, Bug, Check, ChevronDown, ClipboardCheck, Layers3, Loader2, LogOut, Radio, ShieldCheck, ShieldUser, Wallet } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { logout, updateQuoteSourcePreference, useCurrentUser, type QuoteSource } from '@/hooks/use-auth'
 import { authRouteWithReturnTo } from '@/lib/auth-return-to'
@@ -247,6 +247,22 @@ export function UserAccountMenu() {
                     <div className="truncate text-xs text-theme-muted">查看持仓金额与实时预估涨跌额</div>
                   </div>
                 </Link>
+
+                {user.is_admin && (
+                  <Link
+                    href="/admin/data-quality"
+                    onClick={() => setIsOpen(false)}
+                    className={accountMenuOptionClass}
+                  >
+                    <div className="account-menu-icon shrink-0 rounded-xl bg-accent/15 p-2 text-accent">
+                      <ClipboardCheck className="h-4 w-4" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-medium text-theme-primary">数据质量</div>
+                      <div className="truncate text-xs text-theme-muted">查看目录同步和净值巡检快照</div>
+                    </div>
+                  </Link>
+                )}
 
                 <Link
                   href="/issues"

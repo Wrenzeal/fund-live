@@ -24,6 +24,7 @@ type Fund struct {
 }
 
 const (
+	MinFullCatalogSize              = 20000
 	FundCatalogStatusActive         = "active"
 	FundCatalogStatusUnavailable    = "unavailable"
 	FundCatalogStatusCatalogMissing = "catalog_missing"
