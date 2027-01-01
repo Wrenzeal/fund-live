@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<title>共同重仓矩阵 · {{.Period}} | 涨了多少 FundLive</title>
+<style>
+:root{color-scheme:dark;--ink:#111520;--paper:#f4f3ec;--muted:#b6bfd2;--lime:#d4ff72;--teal:#65e5d6;--iris:#babdff;--rule:#343c4f;--panel:#191f2c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ink);color:var(--paper);font:15px/1.55 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1280px;margin:auto;padding:0 38px 40px}
+header,.line,.brand,.legend,.summary,.row,.node,footer{display:flex;align-items:center;gap:12px}
+header,.line,.summary,.row,footer{justify-content:space-between}
+header{padding:21px 0;border-bottom:1px solid var(--rule);font-size:13px;color:var(--muted)}
+.brand{font-size:19px;color:var(--paper);letter-spacing:-.03em;gap:9px}
+.brand svg{width:33px;height:33px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(28px,3.7vw,46px);line-height:1.2;letter-spacing:-.04em}h2{font-size:19px}h3{font-size:15px}
+small,footer,.legend,.sub{color:var(--muted);font-size:13px}a{color:var(--lime);text-underline-offset:4px}
+button{font:inherit;color:inherit;cursor:pointer}button:focus-visible,a:focus-visible,summary:focus-visible,.scroller:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.hero{display:flex;align-items:end;justify-content:space-between;gap:12px;padding:34px 0 28px}
+.hero p{color:var(--muted);margin-top:10px;max-width:650px}.kicker{font-size:14px;color:var(--lime);margin-bottom:10px;font-weight:600}
+.tally{border-left:1px solid var(--rule);padding-left:26px;min-width:186px}.tally b{font-size:25px;display:block;line-height:1.5}
+.layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(400px,1fr);align-items:start;gap:36px}
+.map{min-width:0}.scroller{overflow:auto;scrollbar-color:var(--rule) transparent;padding:3px;margin:0 -3px}
+table{border-collapse:separate;border-spacing:5px;width:100%;table-layout:fixed;min-width:var(--min)}
+th{text-align:center;font-size:13px;color:var(--muted);padding:0;font-weight:600}thead th{height:30px}thead th:first-child{text-align:left;width:90px}
+tbody th{position:sticky;left:0;background:var(--ink);text-align:left;z-index:1;white-space:nowrap}th b,.tag{display:inline-grid;place-items:center;background:#282f3e;width:24px;height:24px;border-radius:6px;color:var(--paper);font-size:13px;margin-right:6px}
+td{padding:0}td button,.self{width:100%;min-height:59px;display:grid;place-items:center;background:#222a39;border-radius:8px;border:0;font-size:clamp(13px,1.1vw,16px);font-weight:650;letter-spacing:-.02em;padding:0}
+.self{background:transparent;color:#7a879f;font-weight:400}.zero{color:#c1cadb}.level-1{background:#293b43}.level-2{background:#2f5354;color:#e1fffa}.level-3{background:#386654}.level-4{background:#a4d681;color:#101b1a}.level-5{background:#d4ff72;color:#111520}
+td button[aria-pressed=true]{box-shadow:0 0 0 2px var(--paper),inset 0 0 0 2px #111520}td button:hover{filter:brightness(1.2)}
+.na{color:var(--muted);font-size:12px;background:repeating-linear-gradient(135deg,#171d29,#171d29 5px,#1d2433 5px,#1d2433 7px)}
+.legend{justify-content:space-between;flex-wrap:wrap;margin:12px 0 22px;gap:8px}.ramp{display:inline-flex;align-items:center;gap:4px}.ramp i{width:16px;height:9px;border-radius:2px}
+.node{padding:13px 0;border-top:1px solid var(--rule);gap:10px}.node .tag{flex:none;margin:0}.node>div{min-width:0}.node small{display:block}.node .end{margin-left:auto;text-align:right;flex:none;font-size:14px}.node strong{font-size:15px}.node .end b{font-size:17px}
+.panel{background:var(--panel);border:1px solid var(--rule);border-radius:20px;padding:24px 26px;min-width:0;scroll-margin-top:12px}
+.panel[hidden]{display:none}.panel h2{font-size:19px}.panel .sub{line-height:1.7;margin:6px 0 10px}.pair-id{font-weight:600;font-size:13px;color:var(--lime);margin-bottom:6px;letter-spacing:.06em}
+.summary{align-items:end;flex-wrap:wrap;margin:14px 0 20px;gap:10px}.score{font-size:clamp(38px,4vw,56px);letter-spacing:-.055em;color:var(--lime);line-height:1.12;font-weight:700}.delta{text-align:right;font-size:13px}.delta small{display:block}
+.row{gap:5px;font-size:14px;border-top:1px solid var(--rule);padding:10px 0;display:grid;grid-template-columns:minmax(95px,1.6fr) repeat(3,1fr);text-align:right}
+.row span:first-child{text-align:left;overflow-wrap:anywhere}.row span:nth-child(2){color:var(--teal)}.row span:nth-child(3){color:var(--iris)}.row b{color:var(--lime)}.row small{display:block;font-size:11px}.head{font-size:12px;color:var(--muted)}
+summary{min-height:44px;cursor:pointer;line-height:1.55;padding:10px 0;font-weight:600}details{border-top:1px solid var(--rule);margin-top:10px}details p{font-size:13px;line-height:1.8;color:var(--muted);margin:4px 0 10px}details a{display:inline-block;padding:6px 0}.back{display:none}.panel:focus-visible{outline:2px solid var(--teal)}
+footer{margin-top:26px;flex-wrap:wrap;border-top:1px solid var(--rule);padding-top:18px;align-items:start;line-height:1.8}footer p{max-width:720px}
+@media(max-width:1000px){main{padding:0 22px 28px}.layout{gap:20px;grid-template-columns:minmax(0,1fr) minmax(358px,1fr)}.panel{padding:18px}}
+@media(max-width:900px){.layout{display:flex;flex-direction:column;gap:18px}.map,.panel{width:100%}.tally{display:none}.hero{padding:26px 0 16px}.back{display:block;margin-top:10px;padding:10px 0;color:var(--lime);background:none;border:none;font-size:14px}.node{padding:10px 0}td button,.self{min-height:50px}}
+@media(max-width:560px){main{padding:0 14px 24px}header{padding:15px 0;font-size:12px}.brand{font-size:16px}.brand svg{width:27px;height:27px}.hero p{font-size:14px}.kicker{font-size:13px}.panel{padding:16px 13px;border-radius:15px}.panel h2{font-size:17px}.row{font-size:13px}.head{font-size:11px}.row small{font-size:10px}.legend{font-size:12px}.node strong{font-size:14px}.node small,.node .end{font-size:12px}.node .end b{font-size:15px}table{border-spacing:4px}thead th:first-child{width:29px;font-size:0}th b{margin:0}tbody th{font-size:0}td button{font-size:12px;min-height:46px}.self{min-height:46px}.na{font-size:11px}.score{font-size:38px}.summary{align-items:center}.delta{text-align:left}.row{grid-template-columns:minmax(80px,1.5fr) repeat(3,1fr)}}
+</style></head><body><main>
+<header><strong class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#d4ff72"/><path d="M6 8.5C16.5 8.5 15.5 23.5 26 23.5M6 16H26M6 23.5C16.5 23.5 15.5 8.5 26 8.5" fill="none" stroke="#111520" stroke-width="3" stroke-linecap="round"/></svg>涨了多少 FundLive</strong>3.1 · 离线复核</header>
+<div class="hero">
+ <div><div class="kicker">基金撞衫图　/　{{.Period}}</div>
+ <h1>共同重仓矩阵</h1>
+ <p>{{if .Pairs}}选择任一格，查看两只基金共同持有的重仓股。{{end}}仅比较季报披露的股票，不代表全部或实时持仓。</p></div>
+ <div class="tally"><b>{{.Ready}} / {{len .Pairs}} 对</b><small>有同期重仓资料</small></div>
+</div>
+<div class="layout">
+<div class="map">
+{{if .Pairs}}
+<div class="scroller" tabindex="0" role="region" aria-label="各组合的重仓对比，可横向滚动">
+<table aria-label="重仓权重矩阵" style="--min:{{minWidth (len .Nodes)}}px">
+ <thead><tr><th scope="col">组合</th>{{range $i,$n:=.Nodes}}<th scope="col">{{letter $i}}</th>{{end}}</tr></thead>
+ <tbody>{{range $i,$n:=.Nodes}}
+ <tr><th scope="row"><b>{{letter $i}}</b>{{$n.Fund}}</th>
+ {{range $j,$other:=$.Nodes}}
+ <td>{{if eq $i $j}}<span class="self">—</span>{{else}}
+ {{$k:=index $.Cells $i $j}}{{$c:=(index $.Pairs $k).Current}}
+ <button type="button" data-pair="{{$k}}" aria-controls="detail-{{$k}}" aria-pressed="{{eq $k $.Selected}}" class="{{if $c.Weight}}{{tone $c.Weight}}{{else}}na{{end}}" aria-label="{{$n.Fund}} 与 {{$other.Fund}}：{{if $c.Weight}}{{pct $c.Weight}}{{else}}{{status $c.Status}}{{end}}">{{if $c.Weight}}{{pct $c.Weight}}{{else}}待核{{end}}</button>
+ {{end}}</td>{{end}}</tr>{{end}}</tbody>
+</table></div>
+<div class="legend"><span class="ramp">低 <i class="zero" style="background:#222a39"></i><i class="level-1"></i><i class="level-2"></i><i class="level-3"></i><i class="level-4"></i><i class="level-5"></i> 高</span><span>待核 = 缺少可比资料</span></div>
+{{end}}
+{{range $i,$n:=.Nodes}}
+<div class="node"><span class="tag">{{letter $i}}</span><div><strong>{{if .Name}}{{.Name}}{{else}}未确认组合{{end}}</strong><small>{{join .Shares " / "}}{{if gt (len .Shares) 1}} · 同组合，合并展示{{end}}</small></div><div class="end">{{if .Coverage}}<b>{{pct .Coverage}}</b><small>前 {{.Count}} 只占净值</small>{{else}}{{status .Status}}{{end}}</div></div>
+{{end}}
+</div>
+{{if not .Pairs}}<section class="panel"><h2>这些份额属于同一组合</h2><p class="sub">不同份额的净值与费率仍各自独立，不重复计算重合比例。</p>{{range .Nodes}}{{template "source" .}}{{end}}</section>{{end}}
+{{range $k,$pair:=.Pairs}}
+{{with .Current}}
+<section class="panel" id="detail-{{$k}}" tabindex="-1" aria-labelledby="heading-{{$k}}" {{if ne $k $.Selected}}hidden{{end}}>
+ <div class="pair-id">{{letter $pair.Left}}　×　{{letter $pair.Right}}　/　{{.Left.Fund}}　{{.Right.Fund}}</div>
+ <h2 id="heading-{{$k}}">{{if .Weight}}{{if .Common}}共有 {{len .Common}} 只重仓股{{else}}名单中未发现共同股票{{end}}{{else}}暂无可比组合{{end}}</h2>
+ {{if .Weight}}
+ <div class="summary"><div><div class="score">{{pct .Weight}}</div><small>共同重仓权重之和</small></div>
+ <div class="delta">{{if $pair.Previous}}<small>上季 {{pct $pair.Previous.Weight}}</small>{{change $pair.Change}}{{else}}上季暂无可比资料{{end}}</div></div>
+ {{if .Common}}
+ <div class="row head"><span>共同股票</span><span>{{.Left.Fund}}</span><span>{{.Right.Fund}}</span><span>取较小值</span></div>
+ {{range .Common}}<div class="row"><span>{{.Name}}<small>{{.Security}}</small></span><span>{{pct .Left}}</span><span>{{pct .Right}}</span><b>{{pct .Minimum}}</b></div>{{end}}
+ {{else}}<p class="sub">只表示两份披露名单没有交集，不能推断全部持仓没有重合。</p>{{end}}
+ {{with $pair.Changes}}
+ <details><summary>哪些股票带来了变化？</summary>
+ <p>按变化幅度排序。横线表示未进入当季共同名单，不代表持仓为零。下列变化相加等于两季共同权重之差。</p>
+ <div class="row head"><span>共同股票</span><span>上季</span><span>本季</span><span>百分点</span></div>
+ {{range .}}<div class="row"><span>{{.Name}}<small>{{.Security}}</small></span><span>{{if .Previous}}{{pct .Previous}}{{else}}—{{end}}</span><span>{{if .Current}}{{pct .Current}}{{else}}—{{end}}</span><b>{{signed .Change}}</b></div>{{end}}</details>
+ {{end}}
+ <details><summary>只在一侧名单中出现的股票</summary>
+ {{range sides .}}<h3>{{.Fund}}</h3>{{range .Only}}<p>{{.Name}} · {{.Security}}　{{pct .Weight}}</p>{{else}}<p>无</p>{{end}}{{end}}
+ </details>
+ {{else}}<p class="sub">{{status .Status}}。不使用其他份额或其他季度的持仓代替，也不填零。</p>{{end}}
+ {{if $pair.Previous}}
+ <details><summary>与上季对照 · {{$pair.Previous.Period}}</summary>
+ <p>上季共同股票 {{len $pair.Previous.Common}} 只。权重变化受价格和名单变化等影响，不等同于基金经理的交易。</p>
+ {{if $pair.Previous.Common}}<div class="row head"><span>上季共同股票</span><span>{{.Left.Fund}}</span><span>{{.Right.Fund}}</span><span>取较小值</span></div>{{end}}
+ {{range $pair.Previous.Common}}<div class="row"><span>{{.Name}}<small>{{.Security}}</small></span><span>{{pct .Left}}</span><span>{{pct .Right}}</span><b>{{pct .Minimum}}</b></div>{{end}}</details>
+ {{end}}
+ {{if or .Left.Evidence .Right.Evidence}}<details><summary>核对管理人原文</summary>
+ {{range sides .}}{{template "source" .}}{{end}}
+ {{with $pair.Previous}}{{range sides .}}{{template "source" .}}{{end}}{{end}}
+ </details>{{end}}
+ <button type="button" class="back">↑ 返回矩阵</button>
+</section>
+{{end}}{{end}}
+</div>
+<footer><p>计算方法：对每只共同股票取两边较小的披露权重，再逐项相加。不同基金对的结果不能相加。上季对照使用同一观察时点收录的相邻季报。</p><span>观察时点（北京）<br>{{timeLabel .AsOf}}</span></footer>
+</main>
+<script>
+const cells = document.querySelectorAll('[data-pair]');
+const panels = document.querySelectorAll('section[id^="detail-"]');
+let lastCell;
+for (const cell of cells) cell.addEventListener('click', () => {
+  lastCell = cell;
+  for (const item of cells) item.setAttribute('aria-pressed', String(item.dataset.pair === cell.dataset.pair));
+  for (const panel of panels) panel.hidden = panel.id !== cell.getAttribute('aria-controls');
+  const active = document.getElementById(cell.getAttribute('aria-controls'));
+  if (matchMedia('(max-width:900px)').matches) {
+    active.focus({preventScroll:true}); active.scrollIntoView({block:'start'});
+  } else if (active.getBoundingClientRect().top < 0) active.scrollIntoView({block:'start'});
+});
+for (const back of document.querySelectorAll('.back')) back.addEventListener('click', () => {
+  const target = lastCell || document.querySelector('[aria-pressed="true"]');
+  target.focus({preventScroll:true}); target.scrollIntoView({block:'center',inline:'nearest'});
+});
+</script></body></html>
+{{define "source"}}{{if .Evidence}}<p><a target="_blank" rel="noopener noreferrer" href="{{.Evidence.URL}}">{{.Fund}} · {{.Evidence.ID}} ↗</a><br>页码 {{.Evidence.Pages}} · 复核版 {{.Evidence.Revision}} · {{.Evidence.PublishedOn}}</p>{{end}}{{end}}

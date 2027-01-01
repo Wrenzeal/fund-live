@@ -1,0 +1,34 @@
+{
+  "id": "110022-2026Q3",
+  "revision": 1,
+  "url": "https://cdn.efunds.com.cn/owch/data/bulletin/20261027/易方达消费行业股票型证券投资基金2026年第3季度报告.pdf",
+  "sha256": "eb3935ca4ccf421819ff24f50fb9a21ae2199b668886d048f55acc99d64b66b4",
+  "pages": "1–2, 4, 8–9 (§5.3.1)",
+  "published_on": "2026-10-27",
+  "recorded_at": "2027-01-01T23:24:56+08:00",
+  "review": "verified",
+  "name": "易方达消费行业股票",
+  "portfolio": "110022",
+  "shares": [
+    "110022"
+  ],
+  "valid_from": "2026-09-30",
+  "valid_until": "2026-10-01",
+  "period": "2026-09-30",
+  "net_assets": {
+    "110022": "10108528770.35"
+  },
+  "expected_rows": 10,
+  "stocks": [
+    {"market": "SH", "code": "600519", "name": "贵州茅台", "value": "1006893482.76", "weight": "9.96"},
+    {"market": "SZ", "code": "000333", "name": "美的集团", "value": "958409476.20", "weight": "9.48"},
+    {"market": "SZ", "code": "002594", "name": "比亚迪", "value": "873816679.47", "weight": "8.64"},
+    {"market": "SH", "code": "600809", "name": "山西汾酒", "value": "871518804.00", "weight": "8.62"},
+    {"market": "SH", "code": "600660", "name": "福耀玻璃", "value": "810727392.06", "weight": "8.02"},
+    {"market": "SZ", "code": "000596", "name": "古井贡酒", "value": "691290250.85", "weight": "6.84"},
+    {"market": "SH", "code": "603129", "name": "春风动力", "value": "615983969.22", "weight": "6.09"},
+    {"market": "SH", "code": "601058", "name": "赛轮轮胎", "value": "566837116.04", "weight": "5.61"},
+    {"market": "SZ", "code": "000568", "name": "泸州老窖", "value": "540349017.00", "weight": "5.35"},
+    {"market": "SH", "code": "603288", "name": "海天味业", "value": "388209340.76", "weight": "3.84"}
+  ]
+}

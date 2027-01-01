@@ -7,12 +7,14 @@ on:
       - 'docs/contracts/fund-disclosures/**'
       - 'internal/service/disclos*.go'
       - 'cmd/review-disclosures/**'
+      - 'cmd/archive-disclosures/**'
       - '.github/workflows/disclosure-review.yml'
   pull_request:
     paths:
       - 'docs/contracts/fund-disclosures/**'
       - 'internal/service/disclos*.go'
       - 'cmd/review-disclosures/**'
+      - 'cmd/archive-disclosures/**'
       - '.github/workflows/disclosure-review.yml'
 
 permissions:
@@ -38,4 +40,6 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Check archived weights, as-of revisions, and preview generation
-        run: TZ=UTC go test -mod=readonly -count=1 ./internal/service ./cmd/review-disclosures -run '^Test(DisclosureArchive|DisclosedOverlap|OfflineReview)'
+        run: TZ=UTC go test -mod=readonly -count=1 ./internal/service ./cmd/review-disclosures -run '^Test(DisclosureArchive|DisclosureMatrix|DisclosedOverlap|OfflineReview)'
+      - name: Test local append-only ingestion and rollback
+        run: go test -mod=readonly -count=1 -v ./cmd/archive-disclosures

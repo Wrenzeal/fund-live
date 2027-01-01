@@ -50,7 +50,7 @@ func TestDisclosureArchiveRealReports(t *testing.T) {
 		{"029367", "007639", quarterEnd, "unverified"},
 		{"029367", "007639", "2026-12-31", "same-portfolio"},
 		{"029367", "005827", "2026-12-31", "unverified"},
-		{"005827", "009342", "2026-06-30", "unverified"},
+		{"005827", "009342", "2026-03-31", "unverified"},
 		{"005827", "009342", "2026-09-31", "invalid-period"},
 		{"005827", "009342", "2026-09-29", "invalid-period"},
 		{"005827", "009342", "2027-03-31", "invalid-period"},

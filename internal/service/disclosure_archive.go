@@ -235,21 +235,31 @@ func (a *DisclosureArchive) validateSeries() error {
 func (a *DisclosureArchive) VerifyPDFs(dir fs.FS) error {
 	for _, series := range a.series {
 		for _, d := range series {
-			name := strings.TrimSuffix(d.filename(), ".json") + ".pdf"
-			f, err := dir.Open(name)
-			if err != nil {
+			if err := d.DisclosureEvidence.VerifyPDF(dir); err != nil {
 				return err
-			}
-			h := sha256.New()
-			_, err = io.Copy(h, f)
-			f.Close()
-			if err != nil {
-				return err
-			}
-			if fmt.Sprintf("%x", h.Sum(nil)) != d.SHA256 {
-				return fmt.Errorf("%s: PDF digest mismatch", name)
 			}
 		}
+	}
+	return nil
+}
+
+// VerifyPDF compares a local original to one validated review record.
+func (e DisclosureEvidence) VerifyPDF(dir fs.FS) error {
+	if !reportID.MatchString(e.ID) || e.Revision < 1 {
+		return fmt.Errorf("invalid report identity")
+	}
+	name := fmt.Sprintf("%s.v%d.pdf", e.ID, e.Revision)
+	f, err := dir.Open(name)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
+	}
+	if fmt.Sprintf("%x", h.Sum(nil)) != e.SHA256 {
+		return fmt.Errorf("%s: PDF digest mismatch", name)
 	}
 	return nil
 }

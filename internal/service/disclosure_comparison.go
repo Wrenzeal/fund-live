@@ -121,27 +121,42 @@ func (d reviewDocument) input(share string) portfolioDisclosure {
 // Compare requires an explicit quarter end. Never fall back to the most
 // recent quarter if either document is missing for the requested date.
 func (a *DisclosureArchive) Compare(left, right, period string, asOf time.Time) DisclosureComparison {
-	result := DisclosureComparison{Period: period, AsOf: asOf, Left: DisclosureSide{Fund: left}, Right: DisclosureSide{Fund: right}}
-	day, err := reviewDay(period)
-	if err != nil || !disclosedPeriod.MatchString(period) || day.After(asOf) {
-		result.Status = "invalid-period"
-		return result
+	if !validComparisonPeriod(period, asOf) {
+		return DisclosureComparison{Status: "invalid-period", Period: period, AsOf: asOf, Left: DisclosureSide{Fund: left}, Right: DisclosureSide{Fund: right}}
 	}
-	l, ls := a.lookup(left, period, asOf)
-	r, rs := a.lookup(right, period, asOf)
-	result.Left = l.side(left)
-	result.Right = r.side(right)
+	return compareReviewed(a.reviewAt(left, period, asOf), a.reviewAt(right, period, asOf), period, asOf)
+}
+
+func validComparisonPeriod(period string, asOf time.Time) bool {
+	day, err := reviewDay(period)
+	return err == nil && disclosedPeriod.MatchString(period) && !day.After(asOf)
+}
+
+type reviewedShare struct {
+	code   string
+	doc    reviewDocument
+	status string
+}
+
+func (a *DisclosureArchive) reviewAt(code, period string, at time.Time) reviewedShare {
+	d, status := a.lookup(code, period, at)
+	return reviewedShare{code, d, status}
+}
+
+func compareReviewed(x, y reviewedShare, period string, asOf time.Time) DisclosureComparison {
+	l, r := x.doc, y.doc
+	result := DisclosureComparison{Period: period, AsOf: asOf, Left: l.side(x.code), Right: r.side(y.code)}
 	switch {
-	case ls == "pending" || rs == "pending":
+	case x.status == "pending" || y.status == "pending":
 		result.Status = "pending"
-	case ls != "verified" || rs != "verified":
+	case x.status != "verified" || y.status != "verified":
 		result.Status = "unverified"
 	case l.Portfolio == r.Portfolio:
 		result.Status = "same-portfolio"
 	case l.Period == "" || r.Period == "":
 		result.Status = "missing-report"
 	default:
-		overlap := compareDisclosures(l.input(left), r.input(right), asOf)
+		overlap := compareDisclosures(l.input(x.code), r.input(y.code), asOf)
 		result.Status = overlap.status
 		if overlap.weight == nil {
 			return result

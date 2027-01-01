@@ -1,6 +1,6 @@
-# 3.1 准备：基金撞衫图的第一份可复算样本
+# 3.1 开发记录：从原始季报到多基金重仓矩阵
 
-**状态：3.1.1 已有可回放的人工核验档案，3.1.2 已可生成双基金离线预览，未接入 API 或生产页面。** 目标是解释两只基金在同期披露的重仓里有多少相同权重，而不是用前十大推断全部持仓。可从 `v3.0.0` 单独回退或停止本实验，不需要回滚任何业务数据。
+**状态：3.1.1 支持人工核验后的批量追加，3.1.2 已可生成双基金报告和多基金交互矩阵，未接入 API 或生产页面。** 目标是解释两只基金在同期披露的重仓里有多少相同权重，而不是用前十大推断全部持仓。可从 `v3.0.0` 单独回退或停止本实验，不需要回滚任何业务数据。
 
 ## 3.0.0 发布交接
 
@@ -45,11 +45,37 @@ go test -mod=readonly -count=1 ./internal/service ./cmd/review-disclosures -run 
 - 关系区间为 `[valid_from, valid_until)`。季报只证明报告期末当天列出的份额属于该组合，不能据合同生效日倒推某一类份额成立日。公告与同组合的直接季报可并存；关系冲突、同日重复季报和同类重叠区间均拒绝整批导入。没有独立股票表的公告只证明身份，不提供重仓。`same-portfolio`、`unverified`、`pending`、`missing-report` 均不输出重合权重；只有 `ready` 下的零才表示完整样本中无交集。
 - `verified` 由审阅人查完原文和完整重仓段后标记，不由返回行数推断。`expected_rows` 是人工确认的原文行数，最多 10 行。校验管理人域名、页码字段、份额净资产、股票标识、顺序、唯一性、总权重和逐行复算。拒绝冲突或截断的数据，不拼接不同来源或跨季度记录。
 
+### 人工复核后的批量归档
+
+[操作说明](../cmd/archive-disclosures/README.md)。只从独立本地目录读取已审核候选 JSON 与同名 PDF。默认预演，显式 `-apply` 后才追加。工具校验原有档案、合并结果及新增 PDF 指纹，拒绝改写同名异内容、跳版或身份冲突。既有文件逐字节一致时跳过。用独立测试目录复演本批：预演 4 份、追加 4 份、重放 0 份新增。依赖硬链接和互斥目录，不能当成数据库级整批事务或自动审核。原件仍由维护者单独保管。
+
 ### 接入前仍需完成
 
-[当前持仓](../internal/repository/postgres_fund_repo.go)按基金替换，[历史持仓](../internal/service/fund_analysis_history_store.go)按基金和报告期替换；两者均不是不可变档案。[现有估值解析器](../internal/service/fund_resolver.go)的同组合借用只供估值，不得用于证明历史持仓。下一步是多季度归档、补发与撤回样本、人工审核及只读接口；批量生产写入前需要独立的追加式存储、权限和回滚验证。未接入生产爬虫，不接受浏览器提交的核验标记。
+[当前持仓](../internal/repository/postgres_fund_repo.go)按基金替换，[历史持仓](../internal/service/fund_analysis_history_store.go)按基金和报告期替换；两者均不是不可变档案。[现有估值解析器](../internal/service/fund_resolver.go)的同组合借用只供估值，不得用于证明历史持仓。下一步是自动发现候选公告、补发与撤回样本、人工审核流程及只读接口；批量生产写入前需要独立的追加式存储、权限和回滚验证。未接入生产爬虫，不接受浏览器提交的核验标记。
 
-## 3.1.2 先验算两只，再组合成矩阵
+## 3.1.2 多基金矩阵与季度变化
+
+```sh
+# 默认 JSON；HTML 是自包含离线页面，打开后可点任一非对角格查看明细
+go run -mod=readonly ./cmd/review-disclosures -matrix -period 2026-09-30 -format html 005827 009342 110022 003095 003096 029367 > matrix.html
+go test -mod=readonly -count=1 ./internal/service ./cmd/review-disclosures -run '^Test(DisclosureArchive|DisclosureMatrix|DisclosedOverlap|OfflineReview)'
+go test -mod=readonly -count=1 ./cmd/archive-disclosures
+```
+
+[矩阵服务](../internal/service/disclosure_matrix.go)接受 2–12 个六位代码。重复代码去重，同期已核实的同组合份额合并展示并保留每个代码。未核实的份额独立列为待核，不能据此认定它属于不同组合。每对只计算一次，两个方向共用一个详情。默认选中共同权重最大的可比对，不是收益或风险排序。对角线不算权重。上例为 5 个节点、10 对，其中 6 对有本季资料，3 对还有上季资料。`003095 / 003096` 共用一个节点，`029367` 在该报告期不提供比例。
+
+| 代码对 | 2026 年二季度 | 2026 年三季度 | 变化（百分点） |
+| --- | ---: | ---: | ---: |
+| 005827 / 009342 | 34.27% | 36.56% | +2.29 |
+| 005827 / 110022 | 12.95% | 13.84% | +0.89 |
+| 009342 / 110022 | 23.01% | 15.60% | −7.41 |
+
+补入[蓝筹精选二季报](contracts/fund-disclosures/005827-2026Q2.v1.json)、[优质企业二季报](contracts/fund-disclosures/009342-2026Q2.v1.json)、[消费行业二季报](contracts/fund-disclosures/110022-2026Q2.v1.json)和[消费行业三季报](contracts/fund-disclosures/110022-2026Q3.v1.json)。合计 7 份季报、70 行股票，另有 1 份份额公告。表内结果由档案中披露的权重计算，各档案有原始 PDF 地址及页码。
+
+- 上季必须是紧邻季度，使用同一 `as_of` 回放，且两个份额的组合标识分别不变。任何一期不可比就省略 `previous` 和 `change_pp`；不做跨期重仓匹配。两季均可比时才分解变化，按每只证券在两季对共同权重之和的贡献相减。未进入某季共同名单用横线，不推断持仓为零。变化不能直接解释为增减仓或收益。
+- 矩阵的零仅代表两份完整重仓名单没有交集。不同格子的权重不能相加。页面可查看当期独有名单、上期逐行结果和两季对应原文。只在手动打开原文链接时访问外部网站。
+
+### 双基金计算样例
 
 [算法](../internal/service/disclosed_overlap.go)及[用例](../internal/service/disclosed_overlap_test.go)使用现有 Go 十进制类型。运行 `go test -mod=readonly ./internal/service -run '^TestDisclosedOverlap' -count=1 -v`。无需网络、用户资产或数据库。
 
