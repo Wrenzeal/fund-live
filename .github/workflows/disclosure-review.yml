@@ -1,0 +1,41 @@
+name: Disclosure review
+
+on:
+  push:
+    branches: [codex/fundlive-3.1]
+    paths:
+      - 'docs/contracts/fund-disclosures/**'
+      - 'internal/service/disclos*.go'
+      - 'cmd/review-disclosures/**'
+      - '.github/workflows/disclosure-review.yml'
+  pull_request:
+    paths:
+      - 'docs/contracts/fund-disclosures/**'
+      - 'internal/service/disclos*.go'
+      - 'cmd/review-disclosures/**'
+      - '.github/workflows/disclosure-review.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require new evidence versions instead of changing prior observations
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "$BASE" =~ ^0+$ ]]; then exit 0; fi
+          git diff --exit-code --no-renames --diff-filter=MDT "$BASE" HEAD -- 'docs/contracts/fund-disclosures/*.json'
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - name: Check archived weights, as-of revisions, and preview generation
+        run: TZ=UTC go test -mod=readonly -count=1 ./internal/service ./cmd/review-disclosures -run '^Test(DisclosureArchive|DisclosedOverlap|OfflineReview)'

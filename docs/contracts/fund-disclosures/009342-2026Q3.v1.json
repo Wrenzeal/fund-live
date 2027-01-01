@@ -1,0 +1,34 @@
+{
+  "id": "009342-2026Q3",
+  "revision": 1,
+  "url": "https://cdn.efunds.com.cn/owch/data/bulletin/20261027/易方达优质企业三年持有期混合型证券投资基金2026年第3季度报告.pdf",
+  "sha256": "3c29819b2c4f1526a45846874f65e9cfc1396d8f15d9e5549588d05afa3115fc",
+  "pages": "1–2, 4, 10 (§5.3.1)",
+  "published_on": "2026-10-27",
+  "recorded_at": "2027-01-01T23:05:06+08:00",
+  "review": "verified",
+  "name": "易方达优质企业三年持有混合",
+  "portfolio": "009342",
+  "shares": [
+    "009342"
+  ],
+  "valid_from": "2026-09-30",
+  "valid_until": "2026-10-01",
+  "period": "2026-09-30",
+  "net_assets": {
+    "009342": "1381536349.06"
+  },
+  "expected_rows": 10,
+  "stocks": [
+    {"market": "SH", "code": "600036", "name": "招商银行", "value": "123780000.00", "weight": "8.96"},
+    {"market": "HK", "code": "00700", "name": "腾讯控股", "value": "96934503.24", "weight": "7.02"},
+    {"market": "HK", "code": "09988", "name": "阿里巴巴－Ｗ", "value": "89384596.33", "weight": "6.47"},
+    {"market": "HK", "code": "00883", "name": "中国海洋石油", "value": "89058328.06", "weight": "6.45"},
+    {"market": "SH", "code": "600519", "name": "贵州茅台", "value": "75517200.00", "weight": "5.47"},
+    {"market": "HK", "code": "09987", "name": "百胜中国", "value": "74955002.51", "weight": "5.43"},
+    {"market": "SH", "code": "600809", "name": "山西汾酒", "value": "73752800.00", "weight": "5.34"},
+    {"market": "SZ", "code": "000858", "name": "五粮液", "value": "70410300.00", "weight": "5.10"},
+    {"market": "SZ", "code": "000568", "name": "泸州老窖", "value": "66208480.00", "weight": "4.79"},
+    {"market": "HK", "code": "02269", "name": "药明生物", "value": "61418083.94", "weight": "4.45"}
+  ]
+}

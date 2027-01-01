@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>{{.Left.Fund}} × {{.Right.Fund}} · 基金撞衫图 | 涨了多少 FundLive</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#f4f3ec;background:#111520;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;--lime:#d4ff72;--blue:#a8acff;--teal:#65e5d6;--muted:#b7bfd1;--line:#343b4b}
+main{max-width:1060px;margin:auto;padding:24px 36px 52px}
+header,section,.heading,footer{display:flex;justify-content:space-between;align-items:center;gap:12px}
+header{padding-bottom:21px;border-bottom:1px solid var(--line);font-size:13px;color:var(--muted)}
+header strong{display:flex;align-items:center;gap:9px;color:#f4f3ec;font-size:18px}
+svg{width:32px;height:32px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(23px,3vw,34px);letter-spacing:-.03em;line-height:1.35}
+h2{font-size:19px}
+p,small,footer{color:var(--muted)}
+small,footer{font-size:13px}
+a{color:var(--lime);text-underline-offset:4px}
+a:focus-visible,summary:focus-visible{outline:2px solid var(--lime);outline-offset:3px}
+section{padding:34px 0;gap:6%}
+section>div{flex:1;min-width:0}
+.kicker{font-weight:600;color:var(--lime);margin-bottom:12px}
+.total{color:var(--lime);font-size:clamp(58px,7.5vw,80px);line-height:1.24;letter-spacing:-.045em;font-weight:700}
+.explain{max-width:440px;font-size:14px;margin-top:9px}
+.side{border-left:3px solid var(--teal);padding-left:18px;margin:16px 0}
+.side+.side{border-color:var(--blue);margin-top:24px}
+.side strong{font-size:18px;display:block}
+.side p{margin-top:4px;font-size:14px}
+.side b,.pair b{color:var(--teal)}
+.side+.side b,.pair b+b{color:var(--blue)}
+.side code{color:var(--muted);font-size:14px}
+article{background:#191e2a;border:1px solid var(--line);border-radius:18px;padding:22px 28px}
+.heading{margin-bottom:12px}
+.grid{display:grid;align-items:center;grid-template-columns:minmax(155px,1fr) minmax(0,2fr) minmax(140px,1fr) 100px;gap:16px;padding:11px 0;border-top:1px solid var(--line)}
+.columns{font-size:13px;color:var(--muted);border:0;padding-bottom:7px}
+.grid> :last-child{text-align:right}
+.stock{font-weight:600}
+.stock small{font-size:12px;display:block;font-weight:400;letter-spacing:.035em}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:right}
+.min{font-size:18px;color:var(--lime);font-weight:650}
+.bars{display:grid;gap:5px}
+.bars i{display:block;background:#303748;border-radius:3px;overflow:hidden}
+.bars span{display:block;height:6px;background:var(--teal)}
+.bars i+i span{background:var(--blue)}
+.note{font-size:14px;padding:12px 0}
+details{border-top:1px solid var(--line);padding:12px 0;margin-top:10px}
+summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center;justify-content:space-between}
+summary:after{content:'＋';color:var(--lime)}
+details[open] summary:after{content:'−'}
+details p{padding:4px 0;font-size:14px;overflow-wrap:anywhere}
+footer{margin-top:16px;align-items:start;flex-wrap:wrap}
+footer a{display:block;margin-bottom:3px}
+@media(max-width:740px){
+main{padding:16px}
+header{font-size:12px;padding-bottom:15px}
+header strong{font-size:15px;gap:6px}
+svg{width:26px;height:26px}
+section{display:block;padding:24px 0 12px}
+.kicker{font-size:13px}
+.side,.side+.side{margin:18px 0;padding-left:12px}
+.side strong{font-size:16px}
+.side p{font-size:13px}
+article{padding:16px 13px}
+.grid{grid-template-columns:minmax(0,1fr) 110px 60px;gap:6px;font-size:13px}
+.min{font-size:15px}
+.grid .bars,.scale{display:none}
+.columns{font-size:12px}
+.pair{gap:4px}
+.heading{flex-wrap:wrap}
+.stock small{font-size:11px}
+.heading h2{font-size:17px}
+.heading small{display:none}
+footer{display:grid;gap:16px}
+}
+</style></head><body><main>
+<header><strong><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#d4ff72"/><path d="M6 8.5C16.5 8.5 15.5 23.5 26 23.5M6 16H26M6 23.5C16.5 23.5 15.5 8.5 26 8.5" fill="none" stroke="#111520" stroke-width="3" stroke-linecap="round"/></svg>涨了多少 FundLive</strong>3.1 · 离线复核</header>
+<section>
+<div><p class="kicker">基金撞衫图　/　{{.Period}}</p>
+{{if .Weight}}{{if .Common}}
+<h1>两只基金有 {{len .Common}} 只共同重仓</h1><div class="total">{{pct .Weight}}</div><strong>共同重仓权重之和</strong>{{else}}
+<h1>在两份重仓名单中<br>未发现共同股票</h1>{{end}}
+
+<p class="explain">只比较同期季报中的重仓股，不代表全部或实时持仓。</p>
+
+{{else if eq .Status "same-portfolio"}}
+<h1>这两个代码属于同一组合</h1>
+<p class="explain">不重复计算组合重合度。不同份额的净值和费率仍应分别查看。</p>
+{{else}}
+<h1>暂时无法确认同期重仓</h1>
+<p class="explain">{{if eq .Status "pending"}}新版本正在核对，暂不沿用旧结果。
+{{else if eq .Status "missing-report"}}份额关系已核对，但缺少本期重仓表。{{else}}观察时点缺少完整的同期披露或份额依据，不能当作零重合。{{end}}</p>{{end}}</div>
+<div>{{range sides}}
+<div class="side"><code>{{.Fund}}</code><strong>{{if .Name}}{{.Name}}{{else}}份额关系待核对{{end}}</strong>{{if .Coverage}}<p>披露 {{.Count}} 只股票　覆盖净值 <b>{{pct .Coverage}}</b></p>{{end}}</div>{{end}}</div>
+</section>
+{{if .Weight}}<article>
+{{if .Common}}<div class="heading"><h2>共同重仓明细</h2><small>按共同权重从高到低</small></div>
+<div class="grid columns"><span>股票 / 市场</span><span class="scale">各自净值占比 · 0 至 {{maxLabel}}</span><div class="pair"><b>{{.Left.Fund}}</b><b>{{.Right.Fund}}</b></div><span>取较小值</span></div>
+{{range .Common}}<div class="grid"><div class="stock">{{.Name}}<small>{{.Security}}</small></div>
+<div class="bars" aria-hidden="true"><i><span style="width:{{bar .Left}}%"></span></i><i><span style="width:{{bar .Right}}%"></span></i></div>
+<div class="pair"><b>{{pct .Left}}</b><b>{{pct .Right}}</b></div><span class="min">{{pct .Minimum}}</span></div>{{end}}
+<p class="note">每只共同股票取两边较小的披露占比，逐项相加得到 {{pct .Weight}}。未把前十大重新折算为 100%。</p>{{end}}
+<details>
+<summary>只在一侧重仓名单中出现的股票</summary>
+{{range sides}}<p><strong>{{.Fund}}</strong></p>{{range .Only}}<p>{{.Name}}　{{.Security}}　{{pct .Weight}}</p>{{else}}<p>无</p>{{end}}{{end}}<p>另一侧未列入重仓名单，不代表没有持有。</p>
+</details>
+</article>{{end}}
+<footer>
+{{range sides}}{{if .Evidence}}<div><a href="{{.Evidence.URL}}" target="_blank" rel="noopener noreferrer">{{.Fund}} · 管理人原文 ↗</a>页码 {{.Evidence.Pages}} · 复核版 {{.Evidence.Revision}}<br>文件日期 {{.Evidence.PublishedOn}}</div>{{end}}{{end}}<div>观察时点（北京）<br>{{timeLabel .AsOf}}</div>
+</footer>
+</main></body></html>
