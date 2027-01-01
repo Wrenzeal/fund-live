@@ -343,3 +343,18 @@ test('standalone route respects explicit fund with a signed-in minimal preferenc
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('自选概览')
 })
+
+test('a fund without an estimate leads with real NAV history instead of an empty chart', async ({ page }) => {
+  await mockAuction(page, { session: 'morning' })
+  await page.route('**/fund/019204/dashboard*', route => route.fulfill({ json: { success: true, data: {
+    fund: { id: '019204', name: '测试债券 C', type: 'bond' }, time_series: [],
+  } } }))
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/fund/019204')
+  await expect(page.getByRole('heading', { name: '测试债券 C' })).toBeVisible()
+  await expect(page.getByText('暂无盘中估值', { exact: true })).toBeVisible()
+  await expect(page.getByText('近 30 日官方净值', { exact: true })).toBeInViewport()
+  await expect(page.getByText('最新净值').locator('..')).toContainText('2.2000')
+  await expect(page.getByRole('heading', { name: '分时走势' })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: '估值依据' })).toBeVisible()
+})

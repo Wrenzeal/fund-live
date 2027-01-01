@@ -156,6 +156,7 @@ export function FundWorkspace({ initialFundId: displayFundId, initialName = '', 
   const siblingEstimateId = activeEstimate?.data_source?.match(/^同基金份额披露持仓（(\d{6})）$/)?.[1]
   const reportPeriod = summarizeReportPeriods(holdingsDisplayItems) ?? summarizeReportPeriods(resolvedHoldings)
   const activeTimeSeries = isCallAuction ? [] : timeSeries
+  const navFirst = isCallAuction || (standalone && !isTimeSeriesLoading && activeTimeSeries.length === 0)
   const activeLastUpdated = activeEstimate?.calculated_at ? new Date(activeEstimate.calculated_at) : null
   const name = activeFund?.name || activeEstimate?.fund_name || initialName
   const published = historyPoints.at(-1)
@@ -165,6 +166,13 @@ export function FundWorkspace({ initialFundId: displayFundId, initialName = '', 
   const holdingsLoading = isFundInfoLoading || holdingsCache === 'warming'
   const holdingsStatus = holdingsLoading ? '读取中' : isHoldingsError ? '暂不可用' : '暂无数据'
   const estimateStatus = isDashboardLoading || isDashboardWarming ? '读取中' : isDashboardError ? '暂不可用' : '暂无数据'
+  const disclosures = (
+    <div className="min-w-0 scroll-mt-32" id="disclosures">
+      <HoldingsTable estimate={activeEstimate} displayLevel={holdingsDisplayLevel} items={holdingsDisplayItems}
+        lookthroughAvailable={lookthroughAvailable} holdingsProvenance={holdingsProvenance} reportPeriod={reportPeriod}
+        isCallAuction={isCallAuction} isLoading={holdingsLoading} error={isHoldingsError} />
+    </div>
+  )
   const history = (
     <div id="nav-history" className="min-w-0 scroll-mt-32">
       <FundHistoryTrend
@@ -275,6 +283,7 @@ export function FundWorkspace({ initialFundId: displayFundId, initialName = '', 
                 isValidating={isValidating}
                 lastUpdated={activeLastUpdated}
                 detail={standalone}
+                seriesNotice={navFirst && !isCallAuction && activeEstimate ? (isTimeSeriesError ? '分时走势暂时无法读取，可手动刷新。' : '尚无分时记录，先看官方净值走势。') : undefined}
                 published={latestNAV}
                 action={canNavigateWatchlist && (
                   <ActionButton type="button" variant="subtle" title={watchlistPositionLabel} onClick={handleNextWatchlistFund} className="min-h-11 shrink-0">
@@ -282,7 +291,7 @@ export function FundWorkspace({ initialFundId: displayFundId, initialName = '', 
                   </ActionButton>
                 )}
               />
-              {isCallAuction ? history : (
+              {navFirst ? history : (
                 <IntradayChart
                   timeSeries={activeTimeSeries}
                   estimate={activeEstimate}
@@ -306,13 +315,7 @@ export function FundWorkspace({ initialFundId: displayFundId, initialName = '', 
                 holdingsStatus={holdingsStatus}
                 estimateStatus={estimateStatus}
               />
-              {!isCallAuction && history}
-              {isCallAuction && (
-                <div className="min-w-0 scroll-mt-32" id="disclosures">
-                  <HoldingsTable displayLevel={holdingsDisplayLevel} items={holdingsDisplayItems} lookthroughAvailable={lookthroughAvailable}
-                    holdingsProvenance={holdingsProvenance} reportPeriod={reportPeriod} isCallAuction isLoading={holdingsLoading} error={isHoldingsError} />
-                </div>
-              )}
+              {navFirst ? disclosures : history}
             </div>
 
             <div id="structure" className="scroll-mt-32">
@@ -331,20 +334,7 @@ export function FundWorkspace({ initialFundId: displayFundId, initialName = '', 
                 }}
               />
             </div>
-            {!isCallAuction && (
-              <div id="disclosures" className="scroll-mt-32">
-                <HoldingsTable
-                  estimate={activeEstimate}
-                  displayLevel={holdingsDisplayLevel}
-                  items={holdingsDisplayItems}
-                  holdingsProvenance={holdingsProvenance}
-                  reportPeriod={reportPeriod}
-                  lookthroughAvailable={lookthroughAvailable}
-                  isLoading={holdingsLoading}
-                  error={isHoldingsError}
-                />
-              </div>
-            )}
+            {!navFirst && disclosures}
 
             {holdingsDisplayLevel === 'target_layer' && resolvedHoldings.length > 0 && (
               <TargetETFHoldingsCard

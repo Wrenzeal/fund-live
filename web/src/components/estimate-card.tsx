@@ -17,6 +17,7 @@ interface EstimateCardProps {
   className?: string
   action?: ReactNode
   detail?: boolean
+  seriesNotice?: string
   published?: FundHistoryPoint
 }
 
@@ -33,7 +34,7 @@ function changeTone(value?: string) {
   return !change ? 'text-theme-primary' : change > 0 ? 'text-up' : 'text-down'
 }
 
-export function EstimateCard({ fundId, estimate, fund, isLoading, isCallAuction, isValidating, lastUpdated, className, action, detail, published }: EstimateCardProps) {
+export function EstimateCard({ fundId, estimate, fund, isLoading, isCallAuction, isValidating, lastUpdated, className, action, detail, published, seriesNotice }: EstimateCardProps) {
   const code = fund?.id || estimate?.fund_id || fundId
   const name = fund?.name || estimate?.fund_name || (isLoading ? '基金信息加载中' : code ? `基金 ${code}` : '基金信息待同步')
   const category = fund?.category_name || types[fund?.type || ''] || fund?.type
@@ -68,6 +69,11 @@ export function EstimateCard({ fundId, estimate, fund, isLoading, isCallAuction,
           <div className="text-3xl font-semibold text-theme-primary">等待开盘</div>
           <p className="mt-2 text-sm text-theme-secondary">集合竞价中，09:30 开盘后更新基金估值。</p>
         </div>
+      ) : detail && unavailable ? (
+        <div className="my-5 border-t border-[var(--card-border)] pt-5 sm:my-auto sm:py-6">
+          <p className="font-semibold text-theme-primary">暂无盘中估值</p>
+          <p className="mt-2 text-sm leading-6 text-theme-secondary">{published ? '可查看已公布的单位净值和历史走势。' : '请稍后刷新，或查看基金公告。'}</p>
+        </div>
       ) : (
         <>
           <div className={cn('my-auto py-6 sm:py-7', detail && 'mt-5 border-t border-[var(--card-border)]')}>
@@ -88,6 +94,7 @@ export function EstimateCard({ fundId, estimate, fund, isLoading, isCallAuction,
           </div>
         </>
       )}
+      {seriesNotice && <p className="mt-2 text-sm text-theme-secondary">{seriesNotice}</p>}
       {close?.display_status === 'pending' && <p className="mt-3 text-sm text-warning">{close.message || '官方收盘净值待公布'}</p>}
       {close?.display_status === 'ready' && (
         <div className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-lg bg-[var(--surface-subtle)] px-3 py-2 text-sm text-theme-secondary">
