@@ -68,7 +68,7 @@ export function FundObservationPageClient({ fundId, initialData, serverUnavailab
       <main id="main-content" className="container mx-auto max-w-5xl space-y-6 px-4 py-6 sm:py-8">
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
           <Link href="/observations" className="inline-flex min-h-11 items-center gap-2 text-theme-secondary hover:text-theme-primary"><ArrowLeft className="h-4 w-4" />基金观察</Link>
-          <Link href={`/?fund=${encodeURIComponent(fundId)}`} className="inline-flex min-h-11 items-center text-[var(--accent-primary)] hover:underline">返回基金详情</Link>
+          <Link href={`/fund/${encodeURIComponent(fundId)}`} className="inline-flex min-h-11 items-center text-[var(--accent-primary)] hover:underline">返回基金详情</Link>
         </div>
 
         {serverUnavailable && !data && !error && <div role="status" className="rounded-xl border border-[var(--card-border)] p-5 text-sm leading-7 text-theme-secondary"><h1 className="font-semibold text-theme-primary">基金 {fundId} 资料暂不可用</h1><p>未能读取公告与披露快照，这不表示基金不存在或没有公告。页面会尝试重新读取。</p><ActionButton onClick={refresh} disabled={isValidating}>重试</ActionButton></div>}

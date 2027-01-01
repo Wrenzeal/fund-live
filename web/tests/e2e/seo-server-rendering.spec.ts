@@ -97,3 +97,18 @@ test.describe('anonymous observation SSR', () => {
     expect(xml).not.toContain('/announcements/missing-one')
   })
 })
+
+test('public fund detail renders a validated identity, refuses wrong entities and stays out of search until qualified', async ({ request }) => {
+  const ok = await request.get('/fund/000001')
+  expect(ok.status()).toBe(200)
+  const html = await ok.text()
+  expect(html).toContain('独立详情测试基金')
+  expect(html).toContain('https://fund.wrenzeal.top/fund/000001')
+  expect(html).toContain('noindex, follow')
+  for (const path of ['/fund/bad-code', '/fund/000002']) {
+    expect((await request.get(path)).status()).toBe(404)
+  }
+  const mismatched = await request.get('/fund/000004')
+  expect(mismatched.status()).toBe(200)
+  expect(await mismatched.text()).not.toContain('独立详情测试基金')
+})

@@ -24,42 +24,50 @@ export function HoldingsSummaryMetrics({ holdings, estimatesByFundID, metricScop
   const { ready, partial, totalValue, principal, profit, dailyProfit, returnPercent, official, missingDate,
     knownDates, dateLabel, stale, totalCost, fundCount, pricedCount, dailyCount } = summarizeHoldings(holdings, metricScope, estimatesByFundID)
 
+  const dateWarning = missingDate || knownDates.length > 1 || !ready || stale
+  const amountClass = 'mt-1 text-[clamp(1.125rem,5.5vw,1.5rem)] font-bold leading-tight tracking-tight tabular-nums [overflow-wrap:anywhere] xl:text-3xl'
+
   return (
-    <section data-testid="holdings-summary" aria-label="持仓金额总览" className="overflow-hidden rounded-3xl border border-[var(--card-border)] bg-surface">
-      <div className="grid gap-4 px-4 py-4 sm:px-6 sm:py-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] md:items-center md:gap-6">
+    <section data-testid="holdings-summary" aria-label="持仓金额总览" className="estimate-panel relative overflow-hidden rounded-2xl border border-[var(--card-border)] bg-surface sm:rounded-3xl">
+      <div className="relative grid gap-3 p-4 sm:gap-5 sm:px-6 sm:py-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] md:items-center lg:gap-8 lg:py-6">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-theme-primary">
               <span aria-hidden="true" className="h-4 w-1 rounded-full bg-accent" />
               {partial && ready ? '已计价持仓市值' : '持仓市值'}{!official && '（预估）'}
             </h2>
-            <span className={cn('text-xs tabular-nums sm:text-sm', missingDate || knownDates.length > 1 || !ready ? 'text-warning' : 'text-theme-secondary')}>{dateLabel}</span>
+            <span className={cn('text-xs tabular-nums sm:text-sm', dateWarning ? 'text-warning' : 'text-theme-secondary')}>{dateLabel}</span>
           </div>
-          <p className="mt-2 text-[clamp(2rem,9vw,3.5rem)] font-semibold leading-none tracking-[-0.045em] tabular-nums text-theme-primary [overflow-wrap:anywhere] md:text-[clamp(2.25rem,4vw,3.5rem)]">
+          <p className="mt-1 text-[clamp(2rem,9.5vw,3.5rem)] font-bold leading-tight tracking-[-0.045em] tabular-nums text-theme-primary [overflow-wrap:anywhere] md:text-[clamp(2.25rem,4vw,3.5rem)]">
             {holdingMoney(totalValue)}
           </p>
-          <p className="mt-2 text-xs leading-5 text-theme-secondary sm:text-sm">
-            {fundCount} 只基金 · {ready ? `已计价 ${pricedCount}/${holdings.length} 笔` : '尚无可计价持仓'}
-            {partial && <span className="text-warning"> · {holdings.length - pricedCount} 笔待确认或待更新</span>}
-            {stale && <span className="text-warning"> · 部分净值待更新</span>}
-          </p>
-          {holdings.length > 0 && (
-            <div role="meter" aria-label="持仓计价进度" aria-valuenow={pricedCount} aria-valuemin={0} aria-valuemax={holdings.length}
-              aria-valuetext={`已计价 ${pricedCount} 笔，共 ${holdings.length} 笔`} className="mt-3 h-1.5 max-w-sm overflow-hidden rounded-full bg-surface-subtle">
-              <div className="h-full rounded-full bg-accent" style={{ width: `${pricedCount / holdings.length * 100}%` }} />
-            </div>
+          <div className="mt-2 flex max-w-sm items-center gap-3 text-xs tabular-nums text-theme-secondary sm:text-sm">
+            <span>{fundCount} 只基金</span>
+            {holdings.length > 0 && (
+              <div role="meter" aria-label="持仓计价进度" aria-valuenow={pricedCount} aria-valuemin={0} aria-valuemax={holdings.length}
+                aria-valuetext={`已计价 ${pricedCount} 笔，共 ${holdings.length} 笔`} className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--card-border)]">
+                <div className="h-full rounded-full bg-accent" style={{ width: `${pricedCount / holdings.length * 100}%` }} />
+              </div>
+            )}
+            <span className={cn('font-medium', partial && 'text-warning')}>已计价 {pricedCount}/{holdings.length} 笔</span>
+          </div>
+          {(partial || stale) && (
+            <p className="mt-1 flex flex-wrap gap-x-3 text-xs leading-5 text-warning sm:text-sm">
+              {partial && <span>{holdings.length - pricedCount} 笔待确认或待更新</span>}
+              {stale && <span>部分净值待更新</span>}
+            </p>
           )}
         </div>
-        <dl className="grid min-w-0 grid-cols-2 gap-3 border-t border-[var(--card-border)] pt-3 text-sm text-theme-secondary md:gap-5 md:border-t-0 md:border-l md:pt-0 md:pl-6">
-          <div className="min-w-0">
-            <dt>持有盈亏{partial && ready && <span className="text-xs text-warning">（已计价部分）</span>}</dt>
-            <dd className={cn('mt-1 text-xl font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere] sm:text-2xl xl:text-3xl', holdingTone(profit))}>{holdingMoney(profit, true)}</dd>
+        <dl className="grid min-w-0 grid-cols-2 gap-x-3 border-t border-[var(--card-border)] pt-3 text-sm text-theme-secondary md:gap-x-5 md:border-t-0 md:border-l md:pt-0 md:pl-6">
+          <div className="row-span-3 grid min-w-0 grid-rows-subgrid">
+            <dt>持有盈亏{partial && ready && <span className="inline-block text-xs text-warning">（已计价部分）</span>}</dt>
+            <dd className={cn(amountClass, holdingTone(profit))}>{holdingMoney(profit, true)}</dd>
             <dd className="mt-1 text-xs tabular-nums [overflow-wrap:anywhere] sm:text-sm">持有收益率 {returnPercent}</dd>
           </div>
-          <div className="min-w-0">
+          <div className="row-span-3 grid min-w-0 grid-rows-subgrid">
             <dt>{official ? '当日变动' : '当日变动预估'}{dailyCount > 0 && dailyCount < pricedCount && <span className="text-xs text-warning">（部分）</span>}</dt>
-            <dd className={cn('mt-1 text-xl font-semibold tracking-tight tabular-nums [overflow-wrap:anywhere] sm:text-2xl xl:text-3xl', holdingTone(dailyProfit))}>{holdingMoney(dailyProfit, true)}</dd>
-            <dd className="mt-1 text-xs sm:text-sm">{dailyCount < pricedCount ? `可计算 ${dailyCount}/${pricedCount} 笔已计价持仓` : '按各自净值日计算'}</dd>
+            <dd className={cn(amountClass, holdingTone(dailyProfit))}>{holdingMoney(dailyProfit, true)}</dd>
+            <dd className={cn('mt-1 text-xs sm:text-sm', dailyCount < pricedCount && 'text-warning')}>{dailyCount < pricedCount ? `可计算 ${dailyCount}/${pricedCount} 笔已计价持仓` : '按各自净值日计算'}</dd>
           </div>
         </dl>
       </div>

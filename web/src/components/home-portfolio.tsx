@@ -53,7 +53,7 @@ function ProfitSources({ holdings, masked }: { holdings: HoldingEntry[]; masked:
         <ul className="mt-1 divide-y divide-[var(--card-border)]">
           {visible.map(row => (
             <li key={row.id}>
-              <Link prefetch={false} href={`/?fund=${encodeURIComponent(row.id)}`} className="group block py-3">
+              <Link prefetch={false} href={`/fund/${encodeURIComponent(row.id)}`} className="group block py-3">
                 <div className="flex items-baseline justify-between gap-2 text-sm sm:text-base">
                   <span className="min-w-0 truncate font-medium text-theme-primary group-hover:text-accent">{row.name}</span>
                   <span className={cn('max-w-[60%] shrink-0 font-semibold tabular-nums [overflow-wrap:anywhere]', holdingTone(row.amount))}>

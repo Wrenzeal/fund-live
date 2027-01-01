@@ -3,8 +3,8 @@
 ## Source of truth
 - Status: Active
 - Workspace redesign started: 2026-12-14
-- Primary product surfaces: Fund home `/`, fund observations `/observations` and `/observations/[fundId]`, holdings `/holdings`, watchlist `/watchlist`, market research `/research`, issues, and product announcements.
-- Current scope: [FundLive 3.0 brand rollout](docs/fundlive-brand-roadmap.md), first slice on top of the existing 2.0 workspaces. See [product review and acceptance criteria](docs/workspace-redesign.md). Old fund analysis detail/rankings URLs redirect to observations; scoring and Lean remain compatibility/research internals, not production decision UI.
+- Primary product surfaces: Fund home `/`, shared detail `/fund/[fundId]`, fund observations `/observations` and `/observations/[fundId]`, holdings `/holdings`, watchlist `/watchlist`, market research `/research`, issues, and product announcements.
+- Current scope: [FundLive 3.0 brand rollout](docs/fundlive-brand-roadmap.md), fourth slice covering detail routes, guest watchlists and holdings. See [product review and acceptance criteria](docs/workspace-redesign.md). Old fund analysis detail/rankings URLs redirect to observations; scoring and Lean remain compatibility/research internals, not production decision UI.
 - Evidence reviewed:
   - `web/src/app/page.tsx`, `web/src/components/valuation-basis.tsx`
   - `web/src/app/watchlist/page.tsx`, `web/src/app/holdings/page.tsx`
@@ -58,8 +58,10 @@
 ## Information architecture
 - Primary navigation: Home, Watchlist, Holdings, Observations, Research; Issues and product Announcements are secondary destinations. Use one responsive, icon-and-label navigation with a clear active state (compact five-item touch navigation on smaller screens; inline navigation at wide desktop widths).
 - Core routes/screens:
-  - `/`: fund search, valuation, intraday and official NAV charts, disclosed holdings and exposure, compact link to fund announcements; missing, loading, unavailable and real-zero metrics are distinct states.
-  - `/watchlist`: groups and current estimates come before management. The sample action writes only watchlist data after confirmation, never portfolio entries.
+  - `/`: search, comparison, account summary or a minimal grid. Keep old `/?fund=code` bookmarks usable.
+  - `/fund/[fundId]`: shareable six-digit detail. Group dated official NAV separately from intraday estimates. Link directly to disclosure, sector and source panels. Use public identity only for metadata; keep indexing off until quality gates are verified.
+  - `/admin/data-quality`: administrator-only read-only snapshot. Catalog batches are inferred; late data, unavailable data and suspect dates are distinct states.
+  - `/watchlist`: guest funds stay local until an explicit deduplicated merge. Account groups and current estimates come before management. The sample action writes only watchlist data after confirmation, never portfolio entries.
   - `/observations`: shared fund search → recently viewed funds → explicitly partial public reference directory; no ranking or separate watchlist management.
   - `/observations/[fundId]`: disclosure context, source availability, dated deduplicated announcement list and links to existing fund detail/research.
   - `/analysis/[fundId]`, `/analysis/rankings`: compatibility redirects to the corresponding observation route.

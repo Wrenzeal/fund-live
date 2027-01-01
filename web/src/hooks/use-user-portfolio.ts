@@ -519,12 +519,66 @@ export function useUserWatchlistGroups(userID: string | null) {
   }
 }
 
+const watchlistPath = '/api/v1/user/watchlist/groups'
+
+function createWatchlistGroup(name: string, description: string) {
+  return request<{ id: string }>(watchlistPath, {
+    method: 'POST', body: JSON.stringify({ name, description }),
+  })
+}
+
+function addWatchlistFund(groupID: string, fundID: string) {
+  return request<{ fund_id: string }>(watchlistPath + '/' + encodeURIComponent(groupID) + '/funds', {
+    method: 'POST', body: JSON.stringify({ fund_id: fundID }),
+  })
+}
+
+export function watchlistCodes(groups: WatchlistGroup[]) {
+  return new Set(groups.flatMap(group => group.funds.map(entry => entry.fund_id.trim())))
+}
+
 // Watchlist operations never access a user's financial ledger, even for sample data.
 export function useWatchlistWorkspace(userID: string | null) {
   const state = useUserWatchlistGroups(userID)
   const { watchlistGroups, mutateWatchlistGroups } = state
   return {
     ...state,
+    mergeWatchlist: async (items: { id: string; existing: boolean }[], targetID: string, newName: string) => {
+      if (!userID || !items.length) throw new Error('请重新预览本机自选。')
+      // Recheck at confirmation (including retries); cached groups may predate another tab's writes.
+      const session = await fetcher<{ user: { id: string } }>(API_BASE_URL + '/api/v1/auth/me').catch(() => null)
+      if (session?.user?.id !== userID) throw new Error('无法确认当前登录账户，请刷新页面后重新预览。')
+      const groups = await fetcher<WatchlistGroup[]>(API_BASE_URL + watchlistPath).catch(() => null)
+      if (!groups) throw new Error('无法核对账户分组，请稍后重试。')
+      const known = watchlistCodes(groups)
+      const missing = items.filter(item => !known.has(item.id))
+      const failed: string[] = []
+      let groupID = targetID
+      try {
+        // A skipped item must never turn into an unpreviewed write.
+        if (missing.some(item => item.existing)) throw new Error('账户自选已变化，请取消后重新预览。')
+        if (missing.length) {
+          if (!groupID && !groups.length && newName.trim()) {
+            const group = await createWatchlistGroup(newName.trim(), '')
+            if (!group?.id) throw new Error('未确认分组创建结果，请重新预览。')
+            groupID = group.id
+          } else if (!groups.some(group => group.id === groupID)) {
+            throw new Error('目标分组已变化，请取消后重新预览。')
+          }
+          for (const { id } of missing) {
+            try {
+              const added = await addWatchlistFund(groupID, id)
+              if (added?.fund_id !== id) failed.push(id)
+            } catch {
+              failed.push(id)
+            }
+          }
+        }
+        return { groupID, failed, added: missing.length - failed.length }
+      } finally {
+        await mutateWatchlistGroups()
+      }
+    },
     seedWatchlist: async () => {
       if (!userID || watchlistGroups.length || state.isWatchlistLoading || state.groupsError) return
       const samples = [
@@ -533,14 +587,10 @@ export function useWatchlistWorkspace(userID: string | null) {
       ]
       try {
         for (const { name, description, funds } of samples) {
-          const group = await request<{ id: string }>('/api/v1/user/watchlist/groups', {
-            method: 'POST', body: JSON.stringify({ name, description }),
-          })
+          const group = await createWatchlistGroup(name, description)
           if (!group?.id) throw new Error('示例分组创建结果未确认，请刷新后检查。')
           for (const fund_id of funds) {
-            await request('/api/v1/user/watchlist/groups/' + group.id + '/funds', {
-              method: 'POST', body: JSON.stringify({ fund_id }),
-            })
+            await addWatchlistFund(group.id, fund_id)
           }
         }
       } finally {
@@ -549,10 +599,7 @@ export function useWatchlistWorkspace(userID: string | null) {
     },
     createGroup: async (name: string, description: string) => {
       if (!userID) return
-      await request('/api/v1/user/watchlist/groups', {
-        method: 'POST',
-        body: JSON.stringify({ name, description }),
-      })
+      await createWatchlistGroup(name, description)
       await mutateWatchlistGroups()
     },
     updateGroup: async (groupID: string, name: string, description: string, accent: string) => {
@@ -580,10 +627,7 @@ export function useWatchlistWorkspace(userID: string | null) {
     },
     addFundToGroup: async (groupID: string, fundID: string) => {
       if (!userID) return
-      await request(`/api/v1/user/watchlist/groups/${groupID}/funds`, {
-        method: 'POST',
-        body: JSON.stringify({ fund_id: fundID }),
-      })
+      await addWatchlistFund(groupID, fundID)
       await mutateWatchlistGroups()
     },
     removeFundFromGroup: async (groupID: string, fundID: string) => {

@@ -37,7 +37,7 @@ export function AppTopBar({ currentFundId, onFundSelect, headerRef, standaloneRe
         <BrandMark compact subtitle="基金数据观察" className="w-fit" />
         <nav aria-label="主要页面" className="app-primary-nav grid grid-cols-5 gap-1 md:col-span-2 md:row-start-2 xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:w-fit">
           {navItems.map(({ href, label, icon: Icon }) => {
-            const active = pathname === href || pathname.startsWith(`${href}/`)
+            const active = pathname === href || pathname.startsWith(`${href}/`) || (href === '/' && pathname.startsWith('/fund/'))
             return (
               <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={cn(
                 'flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg text-xs transition-colors md:flex-row md:gap-2 md:text-sm xl:px-4',
@@ -51,7 +51,7 @@ export function AppTopBar({ currentFundId, onFundSelect, headerRef, standaloneRe
         <div className="col-start-2 row-start-1 flex items-center justify-self-end gap-1.5 sm:gap-2 xl:col-start-3">
           {!standaloneResearch && (
             <FundSearch
-              onSelect={onFundSelect ?? (id => router.push(`/?fund=${encodeURIComponent(id)}`))}
+              onSelect={onFundSelect ?? (id => router.push(`/fund/${encodeURIComponent(id)}`))}
               currentFundId={currentFundId}
               variant="toolbar"
             />

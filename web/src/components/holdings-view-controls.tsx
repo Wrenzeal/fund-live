@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { SlidersHorizontal } from 'lucide-react'
+import { Layers, List, SlidersHorizontal } from 'lucide-react'
 import type { HoldingFilterMode, HoldingSortMode } from '@/lib/holding-display'
 import { cn } from '@/lib/utils'
 
@@ -13,7 +13,7 @@ const filterOptions = [
   ['all', '全部'], ['profit', '当日增加'], ['loss', '当日减少'], ['ready', '数据齐全'],
   ['partial', '待确认或待更新'], ['single', '只有一笔'], ['multiple', '多笔记录'],
 ] as const
-const selectClass = 'min-h-11 rounded-lg border border-[var(--input-border)] bg-[var(--input-bg)] px-2 text-sm text-theme-primary sm:px-3'
+const selectClass = 'min-h-11 rounded-xl border border-[var(--input-border)] bg-surface px-1.5 text-[13px] text-theme-primary hover:border-accent min-[360px]:text-sm sm:px-3'
 
 interface HoldingsViewControlsProps {
   viewMode: 'aggregate' | 'detail'
@@ -31,17 +31,19 @@ export function HoldingsViewControls({ viewMode, sortMode, filterMode, showIncom
   const [expanded, setExpanded] = useState(false)
   const filtered = filterMode !== 'all' || showIncompleteOnly
   return (
-    <div role="group" aria-label="持仓列表选项" className="flex flex-wrap items-center gap-2 text-sm text-theme-secondary sm:gap-3">
-      <div className="mr-auto inline-flex rounded-lg border border-[var(--card-border)] bg-surface">
-        {([['aggregate', '按基金'], ['detail', '分笔明细']] as const).map(([id, label]) => (
+    <div role="group" aria-label="持仓列表选项" className="flex flex-wrap items-center gap-1.5 text-sm text-theme-secondary sm:gap-3">
+      <div className="mr-auto inline-flex rounded-xl border border-[var(--card-border)] bg-surface-subtle p-0.5">
+        {([['aggregate', '按基金', Layers], ['detail', '分笔明细', List]] as const).map(([id, label, Icon]) => (
           <button
             type="button"
             key={id}
             aria-pressed={viewMode === id}
             onClick={() => onViewModeChange(id)}
-            className={cn('min-h-11 rounded-lg px-2 transition-colors sm:px-4',
-              viewMode === id ? 'bg-surface-subtle font-semibold text-theme-primary' : 'hover:bg-surface-subtle')}
-          >{label}</button>
+            className={cn('inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-1.5 text-[13px] transition-colors min-[360px]:px-2 min-[360px]:text-sm sm:px-4',
+              viewMode === id ? 'bg-surface font-semibold text-accent' : 'hover:text-theme-primary')}
+          >
+            <Icon className="hidden size-4 sm:block" aria-hidden="true" />{label}
+          </button>
         ))}
       </div>
       <label className="inline-flex items-center gap-2">
@@ -56,8 +58,8 @@ export function HoldingsViewControls({ viewMode, sortMode, filterMode, showIncom
         aria-controls="holding-filters"
         aria-label={filtered ? '筛选 · 已启用' : '筛选'}
         onClick={() => setExpanded(value => !value)}
-        className={cn('inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg border sm:px-3',
-          filtered || expanded ? 'border-accent bg-accent-soft text-accent' : 'border-[var(--input-border)] hover:bg-surface-subtle')}
+        className={cn('inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl border sm:px-3',
+          filtered || expanded ? 'border-accent bg-accent-soft text-accent' : 'border-[var(--input-border)] bg-surface hover:border-accent')}
       >
         <SlidersHorizontal className="size-4" aria-hidden="true" />
         <span className="hidden sm:inline">筛选{filtered && ' · 已启用'}</span>

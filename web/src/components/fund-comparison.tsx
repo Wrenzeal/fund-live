@@ -103,7 +103,7 @@ export function FundComparison() {
         {comparing ? <>
           <ComparisonResult ids={[leftId, rightId]} left={left} right={right} />
           <div className="mt-3 flex flex-wrap gap-x-5 text-xs">
-            {[...new Set([leftId, rightId])].map(id => <Link className="inline-flex min-h-11 items-center underline underline-offset-4" href={`/?fund=${encodeURIComponent(id)}`} key={id}>查看 {id} 详情</Link>)}
+            {[...new Set([leftId, rightId])].map(id => <Link className="inline-flex min-h-11 items-center underline underline-offset-4" href={`/fund/${encodeURIComponent(id)}`} key={id}>查看 {id} 详情</Link>)}
           </div>
         </> : <p className="text-xs sm:text-sm">{leftId || rightId ? '再选一只基金，查看共同重仓股。' : '任选两只基金，对比同一报告期的前十大重仓股。'}</p>}
       </section>

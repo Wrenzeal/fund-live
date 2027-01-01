@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { publicPageMetadata } from '@/lib/site-metadata'
-import { Database, LockKeyhole, ShieldCheck } from 'lucide-react'
+import { Database, LockKeyhole, MonitorSmartphone, ShieldCheck } from 'lucide-react'
 
 import { StaticInfoCardGrid, StaticInfoHero, StaticInfoShell } from '@/components/static-info-page'
 
@@ -11,6 +11,11 @@ const sections = [
     title: '我们保存哪些信息',
     icon: Database,
     body: '账户邮箱、显示名称、自选分组、持仓记录、偏好设置和必要的登录会话会用于提供同步、估值观察和个人工作台能力。',
+  },
+  {
+    title: '本机自选和搜索记录',
+    icon: MonitorSmartphone,
+    body: '本机自选将基金代码和名称保存在当前浏览器，查看行情时会发送基金代码。登录不会自动合并；确认合并后，账户已有和成功添加的基金会从本机列表移除。未合并的自选和搜索记录不会随退出登录清除。使用共享设备时，请在自选页清空本机自选，并在浏览器中清除本站数据以移除全部搜索偏好。',
   },
   {
     title: '我们如何使用信息',

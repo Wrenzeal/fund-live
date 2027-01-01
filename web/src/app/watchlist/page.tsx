@@ -3,13 +3,13 @@
 import { useLayoutEffect, useRef, useState, type DragEvent } from 'react'
 import { Check, ChevronDown, FolderPlus, GripVertical, Layers3, PencilLine, Plus, Search, Trash2, X } from 'lucide-react'
 import { AccountAreaShell } from '@/components/account-area-shell'
+import { GuestWatchlist, GuestWatchlistMerge, WatchlistSearch } from '@/components/guest-watchlist'
 import { ActionButton } from '@/components/ui/action-button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { Surface } from '@/components/ui/surface'
 import { WatchlistFundCard } from '@/components/watchlist-fund-card'
 import { useCurrentUser } from '@/hooks/use-auth'
-import { useFundSearch } from '@/hooks/use-fund-data'
 import { useWatchlistWorkspace, type WatchlistGroup } from '@/hooks/use-user-portfolio'
 import { GROUP_ACCENT_OPTIONS, watchlistAccentLabel } from '@/lib/watchlist-accent'
 import { cn } from '@/lib/utils'
@@ -121,27 +121,24 @@ export default function WatchlistPage() {
 
   const loading = isLoading || isWatchlistLoading
   const empty = !groups.length
-  const description = !user || loading || (groupsError && empty)
+  const guest = !loading && !user
+  const description = guest ? '免登录跟踪基金，登录后可选择合并到账户。'
+    : loading || (groupsError && empty)
     ? '按分组查看关注的基金与估算走势。'
     : `${groups.length} 个分组 · ${totalWatchlistFunds} 条自选记录`
 
   return (
-    <AccountAreaShell title="我的自选" description={description}>
+    <AccountAreaShell title={guest ? '本机自选' : '我的自选'} description={description}>
       {loading ? (
         <Surface padding="none" className="h-56 animate-pulse"><span className="sr-only">正在加载自选分组</span></Surface>
       ) : !user ? (
-        <EmptyState
-          icon={<Layers3 className="h-9 w-9" />} title="登录后可查看我的自选"
-          action={<div className="flex flex-wrap justify-center gap-3">
-            <ActionButton href="/auth/login?returnTo=%2Fwatchlist" variant="subtle">去登录</ActionButton>
-            <ActionButton href="/auth/register?returnTo=%2Fwatchlist" variant="primary">去注册</ActionButton>
-          </div>}
-        />
+        <GuestWatchlist />
       ) : (
         <>
           {groupsError && <StatusBanner className="mb-4" tone="warning" action={<ActionButton size="sm" onClick={() => void retryGroups()}>重试</ActionButton>}>
             {empty ? '无法读取自选分组。' : '分组更新失败，当前为上次读取的列表。'}
           </StatusBanner>}
+          <GuestWatchlistMerge key={user.id} portfolio={portfolio} />
           {empty ? !groupsError && (
             <EmptyState
               icon={<Layers3 className="h-9 w-9" />} title="还没有自选分组" description="先创建分组，再添加想跟踪的基金。"
@@ -153,9 +150,13 @@ export default function WatchlistPage() {
           ) : (
             <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[15.5rem_minmax(0,1fr)] lg:gap-6 xl:grid-cols-[17rem_minmax(0,1fr)]">
               <Surface as="aside" padding="none" className={cn(
-                'min-w-0 space-y-2 p-2.5 lg:sticky lg:space-y-3 lg:overflow-y-auto lg:p-4',
+                'min-w-0 space-y-2 p-2 lg:sticky lg:space-y-3 lg:overflow-y-auto lg:p-4',
                 'lg:top-[var(--account-shell-anchor-offset,112px)] lg:max-h-[calc(100dvh-var(--account-shell-anchor-offset,112px)-1rem)]',
               )}>
+                <h2 className="hidden items-center justify-between text-sm font-semibold text-theme-primary lg:flex">
+                  <span className="inline-flex items-center gap-2"><Layers3 aria-hidden="true" className="h-4 w-4 text-accent" />自选分组</span>
+                  <span className="font-mono font-normal text-theme-secondary">{groups.length}</span>
+                </h2>
                 <div className="grid grid-cols-2 gap-2">
                   <ActionButton size="sm" onClick={() => setAction({ type: 'create' })} disabled={!!pendingOrder}><FolderPlus className="h-4 w-4" />新建分组</ActionButton>
                   <ActionButton size="sm" variant="primary" onClick={() => setAction({ type: 'add', group: focused ?? groups[0] })}><Plus className="h-4 w-4" />添加基金</ActionButton>
@@ -186,7 +187,7 @@ export default function WatchlistPage() {
                           active ? 'border-accent/40 bg-accent-soft font-semibold text-theme-primary' : 'border-transparent text-theme-secondary hover:bg-[var(--surface-subtle)] hover:text-theme-primary')}>
                         <GroupDot accent={group.accent} />
                         <span className="truncate">{group.name}</span>
-                        <span className={cn('ml-auto pl-1 text-xs tabular-nums', active ? 'text-accent' : 'text-theme-secondary')}>{matchingFunds.get(group.id)?.funds.length}</span>
+                        <span className={cn('ml-auto min-w-6 rounded-md bg-[var(--input-bg)] px-1.5 py-0.5 text-center text-xs tabular-nums', active ? 'text-accent' : 'text-theme-secondary')}>{matchingFunds.get(group.id)?.funds.length}</span>
                       </button>
                     )
                   })}
@@ -228,7 +229,7 @@ export default function WatchlistPage() {
                             aria-label={`${closed ? '展开分组' : '收起分组'} ${group.name}`} onClick={() => toggleGroup(group.id)}>
                             <GroupDot accent={group.accent} />
                             <span className="min-w-0 [overflow-wrap:anywhere]">{group.name}</span>
-                            <span className="shrink-0 text-sm font-normal text-theme-secondary tabular-nums">{funds.length} 只</span>
+                            <span className="shrink-0 rounded-md bg-[var(--surface-subtle)] px-2 py-0.5 text-xs font-medium text-theme-secondary tabular-nums">{funds.length} 只</span>
                             <ChevronDown className={cn('h-4 w-4 shrink-0 text-theme-secondary', closed && '-rotate-90')} />
                           </button>
                         </h2>
@@ -292,11 +293,9 @@ function GroupDialog({ action, portfolio, close, onCreated, onAdded, moveGroup }
   const [description, setDescription] = useState(group?.description ?? '')
   const [accent, setAccent] = useState(group?.accent || 'cyan')
   const [targetId, setTargetId] = useState(group?.id ?? '')
-  const [query, setQuery] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-  const { results, isQueryReady, isLoading, isError } = useFundSearch(query)
   const target = portfolio.watchlistGroups.find(item => item.id === targetId)
   const title = deleting ? '删除分组' : {
     create: '新建分组', edit: '编辑分组', add: '添加基金', move: '调整分组顺序', demo: '快速开始（示例）',
@@ -371,21 +370,8 @@ function GroupDialog({ action, portfolio, close, onCreated, onAdded, moveGroup }
                   {portfolio.watchlistGroups.map(item => <option key={item.id} value={item.id}>{item.name} · {item.funds.length} 只</option>)}
                 </select>
               </label>
-              <label className="block">搜索基金
-                <input type="search" placeholder="搜索基金代码或名称" className={cn(fieldClass, 'mt-2')} value={query} onChange={event => setQuery(event.target.value)} />
-              </label>
+              <WatchlistSearch saved={target?.funds.map(entry => entry.fund_id)} onAdd={fund => void submit(fund.id)} />
               {pending && <p role="status">正在添加基金…</p>}
-              {isQueryReady && <div role="region" aria-label="基金搜索结果" className="divide-y divide-[var(--card-border)]">
-                {isLoading ? <p role="status">正在搜索基金…</p> : isError ? <p role="alert" className="text-warning">搜索失败，请稍后重试。</p>
-                  : !results.length ? <p role="status">暂无匹配基金。</p> : results.slice(0, 5).map(fund => {
-                    const added = target?.funds.some(entry => entry.fund_id === fund.id)
-                    return <button key={fund.id} type="button" disabled={!target || added} onClick={() => void submit(fund.id)}
-                      className="flex min-h-14 w-full items-center justify-between gap-3 px-2 py-3 text-left enabled:hover:bg-[var(--input-bg)]">
-                      <span className="min-w-0 [overflow-wrap:anywhere]"><span className="block font-medium text-theme-primary">{fund.name}</span><span className="font-mono text-xs">{fund.id}</span></span>
-                      <span className={cn('shrink-0', target && !added && 'font-medium text-accent')}>{!target ? '请先选组' : added ? '已添加' : '加入分组'}</span>
-                    </button>
-                  })}
-              </div>}
             </>
           ) : action.type === 'move' ? (
             <label className="block [overflow-wrap:anywhere]">将「{action.group.name}」移至

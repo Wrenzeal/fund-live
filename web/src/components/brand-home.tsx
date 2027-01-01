@@ -9,6 +9,7 @@ import { SiteFooter } from '@/components/site-footer'
 import { HomePortfolio } from '@/components/home-portfolio'
 import { cn } from '@/lib/utils'
 import { FundComparison } from '@/components/fund-comparison'
+import { useGuestWatchlist } from '@/hooks/use-guest-watchlist'
 import { useSearchPreferences } from '@/hooks/use-search-preferences'
 import { useUserWatchlistGroups } from '@/hooks/use-user-portfolio'
 
@@ -20,6 +21,8 @@ const examples = [
 
 function QuickFunds({ userId }: { userId?: string }) {
   const { recentFunds } = useSearchPreferences()
+  const guest = useGuestWatchlist()
+  const local = !userId && guest.funds.length > 0
   const { watchlistGroups, isWatchlistLoading, groupsError } = useUserWatchlistGroups(userId ?? null)
   const saved = new Map<string, string>()
   for (const group of watchlistGroups) {
@@ -29,19 +32,20 @@ function QuickFunds({ userId }: { userId?: string }) {
     }
     if (saved.size === 3) break
   }
-  const funds = saved.size ? Array.from(saved, ([id, name]) => ({ id, name })) : recentFunds.length ? recentFunds : examples
-  const label = saved.size ? '我的自选' : recentFunds.length ? '最近查看' : '试试看'
+  const funds = saved.size ? Array.from(saved, ([id, name]) => ({ id, name })) : local ? guest.funds.slice(0, 3) : recentFunds.length ? recentFunds : examples
+  const label = saved.size ? '我的自选' : local ? '本机自选' : recentFunds.length ? '最近查看' : '试试看'
   return (
     <div className="mt-3">
       <nav aria-label={label} aria-busy={isWatchlistLoading} className="flex flex-wrap items-center gap-x-3 text-sm text-theme-muted">
         <span className="text-xs">{label}</span>
         {funds.map(({ id, name }) => (
-          <Link key={id} href={`/?fund=${encodeURIComponent(id)}`} title={`${name} · ${id}`}
+          <Link key={id} href={`/fund/${encodeURIComponent(id)}`} title={`${name} · ${id}`}
             className="flex min-h-11 min-w-0 max-w-full items-center text-theme-secondary hover:text-accent">
             <span className="max-w-[12em] truncate border-b border-dotted border-current pb-0.5">{name}</span>
           </Link>
         ))}
       </nav>
+      {userId && guest.funds.length > 0 && <Link href="/watchlist" className="inline-flex min-h-11 items-center gap-1 text-sm text-accent">本机还有 {guest.funds.length} 只自选，预览合并 <ArrowRight size={15} /></Link>}
       {userId && groupsError && <Link href="/watchlist" className="text-sm text-theme-muted underline">自选暂时无法读取，前往自选页重试</Link>}
     </div>
   )
@@ -74,7 +78,7 @@ export function BrandHome({ userId }: { userId?: string }) {
               </p>
             </>}
             <FundSearch variant="custom" ariaLabel="在 FundLive 搜索基金" className="home-search flex w-full"
-              onSelect={id => router.push(`/?fund=${encodeURIComponent(id)}`)}>
+              onSelect={id => router.push(`/fund/${encodeURIComponent(id)}`)}>
               <Search size={20} aria-hidden="true" />输入基金名称或代码
               <span className="ml-auto flex h-11 items-center gap-2 rounded-xl bg-accent px-4 font-semibold text-on-accent">搜索<ArrowRight size={17} aria-hidden="true" /></span>
             </FundSearch>

@@ -70,7 +70,7 @@ test.describe('fund observation', () => {
     await expect(main.getByText('39.12%', { exact: true })).toBeVisible()
     await expect(main.getByText('10 项', { exact: true })).toBeVisible()
     await expect(main.getByText('基金定期报告', { exact: true })).toBeVisible()
-    await expect(main.getByRole('link', { name: '返回基金详情' })).toHaveAttribute('href', '/?fund=005827')
+    await expect(main.getByRole('link', { name: '返回基金详情' })).toHaveAttribute('href', '/fund/005827')
     await captureObservation(page, 'detail-desktop')
     await main.getByRole('button', { name: '基金公告', exact: true }).click()
     await expect(main.getByRole('link', { name: fullTitle })).toHaveCount(0)

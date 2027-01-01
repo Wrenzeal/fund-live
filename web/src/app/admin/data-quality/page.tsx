@@ -120,7 +120,7 @@ function FundList({ items }: { items: FundRow[] }) {
       <ul aria-label="基金明细" className="divide-y divide-[var(--card-border)]">
         {items.map(item => (
           <li key={item.fund_id} className={cn(rowGrid, 'hover:bg-[var(--surface-subtle)]')}>
-            <Link href={`/?fund=${encodeURIComponent(item.fund_id)}`} prefetch={false}
+            <Link href={`/fund/${encodeURIComponent(item.fund_id)}`} prefetch={false}
               className="col-span-2 flex min-h-11 min-w-0 items-center gap-2 font-medium hover:text-accent md:col-span-1">
               <span className="min-w-0">
                 <span className="block [overflow-wrap:anywhere]">{item.name || '名称未提供'}</span>

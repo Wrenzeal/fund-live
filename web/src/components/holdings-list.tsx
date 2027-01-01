@@ -1,6 +1,6 @@
 'use client'
 
-import { HoldingAggregateRow } from '@/components/holding-aggregate-row'
+import { HoldingAggregateHeader, HoldingAggregateRow } from '@/components/holding-aggregate-row'
 import { HoldingFundRow } from '@/components/holding-fund-row'
 import type { FundEstimate, FundHistorySeries } from '@/hooks/use-fund-data'
 import type {
@@ -52,7 +52,10 @@ export function HoldingsList({
   onAdjustHoldingShares,
 }: HoldingsListProps) {
   return (
-    <div className="space-y-4">
+    <div className={viewMode === 'aggregate'
+      ? 'divide-y divide-[var(--card-border)] rounded-2xl border border-[var(--card-border)] bg-surface'
+      : 'space-y-4'}>
+      {viewMode === 'aggregate' && <HoldingAggregateHeader metricScope={metricScope} />}
       {viewMode === 'aggregate'
         ? sortedHoldingAggregates.map((aggregate) => (
               <HoldingAggregateRow

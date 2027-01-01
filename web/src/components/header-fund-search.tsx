@@ -14,7 +14,7 @@ export function HeaderFundSearch({ className }: HeaderFundSearchProps) {
     <FundSearch
       className={className}
       onSelect={(fundId) => {
-        router.push(`/?fund=${encodeURIComponent(fundId)}`)
+        router.push(`/fund/${encodeURIComponent(fundId)}`)
       }}
     />
   )

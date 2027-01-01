@@ -40,11 +40,11 @@ export function HoldingsWorkspaceNav({ activeTab, onTabChange, holdingCount, met
               aria-current={active ? 'page' : undefined}
               onClick={() => onTabChange(id)}
               className={cn(
-                'inline-flex min-h-11 min-w-11 items-center justify-center gap-2 border-b-2 px-1 text-[13px] transition-colors min-[360px]:text-sm sm:px-3',
-                active ? 'border-accent font-semibold text-theme-primary' : 'border-transparent text-theme-secondary hover:bg-surface-subtle',
+                'inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-t-lg border-b-2 px-1 text-[13px] transition-colors min-[360px]:text-sm sm:px-3',
+                active ? 'border-accent font-semibold text-accent' : 'border-transparent text-theme-secondary hover:bg-surface-subtle hover:text-theme-primary',
               )}
             >
-              <Icon aria-hidden="true" className={cn('hidden size-4 sm:block', active && 'text-accent')} />
+              <Icon aria-hidden="true" className="hidden size-4 sm:block" />
               {label}
             </button>
           )
@@ -57,7 +57,7 @@ export function HoldingsWorkspaceNav({ activeTab, onTabChange, holdingCount, met
       ) : holdingCount > 0 && (
         <div className={cn('flex items-center gap-2 sm:gap-4', showScope && 'w-full justify-between lg:w-auto')}>
           {showScope && (
-            <div role="group" aria-label="净值口径" className="inline-flex rounded-lg border border-[var(--card-border)] bg-surface">
+            <div role="group" aria-label="净值口径" className="inline-flex rounded-xl border border-[var(--card-border)] bg-surface-subtle p-0.5">
               {([['official', '官方净值'], ['estimate', '盘中预估']] as const).map(([scope, label]) => (
                 <button
                   key={scope}
@@ -65,7 +65,7 @@ export function HoldingsWorkspaceNav({ activeTab, onTabChange, holdingCount, met
                   aria-pressed={metricScope === scope}
                   onClick={() => onMetricScopeChange(scope)}
                   className={cn('min-h-11 rounded-lg px-2.5 text-sm transition-colors sm:px-4',
-                    metricScope === scope ? 'bg-accent-soft font-semibold text-accent' : 'text-theme-secondary hover:bg-surface-subtle')}
+                    metricScope === scope ? 'bg-surface font-semibold text-accent' : 'text-theme-secondary hover:text-theme-primary')}
                 >{label}</button>
               ))}
             </div>

@@ -98,7 +98,7 @@ test('server pagination, search and filters keep whole-catalog metrics and indep
   await page.goto(routePath)
   const main = page.getByRole('main')
   const list = main.getByRole('list', { name: '基金明细' })
-  await expect(list.getByRole('link').first()).toHaveAttribute('href', '/?fund=005827')
+  await expect(list.getByRole('link').first()).toHaveAttribute('href', '/fund/005827')
   await expect(list.getByRole('listitem').first()).toContainText('已达参考日')
   await expect(list.getByRole('listitem').first()).toContainText('2 条')
   await expect(list.getByText('2026-12-06')).toBeVisible()

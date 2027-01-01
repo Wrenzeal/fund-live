@@ -82,6 +82,40 @@ for (const [layout, viewport] of [
   ['desktop', { width: 1440, height: 1000 }],
   ['narrow mobile', { width: 360, height: 900 }],
 ] as const) {
+  test(`collapsed funds show amounts and link to valuation separately from details on ${layout}`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    const writes = await mockHoldings(page)
+    await page.goto('/holdings')
+    const summary = page.getByTestId('holdings-summary')
+    await expect(summary.getByText(/已计价 2\/2 笔/)).toBeInViewport({ ratio: 1 })
+    await expect(summary.getByRole('meter', { name: '持仓计价进度' })).toBeInViewport({ ratio: 1 })
+
+    const rows = page.getByTestId('holding-aggregate-row')
+    const first = rows.first()
+    const fund = first.getByRole('link', { name: '测试稳健基金', exact: true })
+    await expect(fund).toHaveAttribute('href', '/fund/000001')
+    await expect(rows.nth(1).getByRole('link', { name: '测试成长基金', exact: true })).toHaveAttribute('href', '/fund/000002')
+    const toggle = first.getByRole('button', { name: /测试稳健基金 明细/ })
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    for (const target of [fund, toggle]) {
+      await expect(target).toBeInViewport({ ratio: 1 })
+      expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
+    for (const amount of ['¥1,200.00', '+¥200.00', '+¥100.00']) {
+      await expect(first.getByText(amount, { exact: true })).toBeInViewport({ ratio: 1 })
+    }
+    await expect(page.getByTestId('holding-detail-row')).toHaveCount(0)
+    await toggle.press('Enter')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(first.getByTestId('holding-detail-row')).toBeVisible()
+    await expect(rows.nth(1).getByTestId('holding-detail-row')).toHaveCount(0)
+    await toggle.press('Space')
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(first.getByTestId('holding-detail-row')).toHaveCount(0)
+    await expect(page).toHaveURL(/\/holdings$/)
+    expect(writes).toEqual([])
+  })
+
   test(`compact official NAV keeps small changes readable on ${layout}`, async ({ page }, testInfo) => {
     await page.setViewportSize(viewport)
     await page.addInitScript(() => localStorage.setItem('fund-ui-preferences-v1', JSON.stringify({ themeType: 'classic', viewMode: 'professional' })))
@@ -201,6 +235,8 @@ test('zero official coverage cannot silently display estimate figures', async ({
   await page.goto('/holdings')
   const summary = page.getByTestId('holdings-summary')
   await expect(summary.getByText('等待净值更新')).toBeVisible()
+  await expect(summary.getByText(/已计价 0\/2 笔/)).toBeVisible()
+  await expect(summary.getByRole('meter', { name: '持仓计价进度' })).toHaveAttribute('aria-valuenow', '0')
   await expect(summary.getByText('¥2,080.00', { exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: '盘中预估', exact: true }).click()
   await expect(summary.getByText('¥2,080.00', { exact: true })).toBeVisible()

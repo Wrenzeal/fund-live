@@ -58,7 +58,7 @@ for (const [theme, width, height] of [['dark', 360, 800], ['classic', 1440, 900]
     await expect(group.getByText(/来源：测试行情/)).toBeVisible()
     await expect(group.getByText(/2026-11-03 10:30/)).toBeVisible()
     await expect(group.getByRole('link', { name: '公告与资料' })).toHaveAttribute('href', '/observations/005827')
-    await expect(group.getByRole('link', { name: '查看详情' })).toHaveAttribute('href', '/?fund=005827')
+    await expect(group.getByRole('link', { name: '查看详情' })).toHaveAttribute('href', '/fund/005827')
     await expect(page.getByRole('dialog')).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
     await expect.poll(() => readabilityIssues(page, 'main aside button, main article h3, main article p, main article time, main article a')).toEqual([])

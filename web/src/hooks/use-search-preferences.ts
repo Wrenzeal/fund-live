@@ -61,7 +61,12 @@ function savePreferences(state: SearchPreferencesState) {
     return
   }
 
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+  } catch {
+    // Search history is optional. Blocked storage must not prevent fund navigation.
+    return
+  }
   window.dispatchEvent(new CustomEvent(UPDATE_EVENT))
 }
 

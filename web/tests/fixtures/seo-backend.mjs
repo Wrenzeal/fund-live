@@ -27,6 +27,16 @@ http.createServer((request, response) => {
     if (request.url === '/api/v1/announcements/missing-one') { response.writeHead(404).end(JSON.stringify({ success: false, error: { code: 'ANNOUNCEMENT_NOT_FOUND' } })); return }
     response.writeHead(503).end(JSON.stringify({ success: false })); return
   }
+  const profile = request.url.match(/^\/api\/v1\/fund\/(\d{6})$/)
+  if (profile) {
+    if (request.headers.cookie || request.headers.authorization) { response.writeHead(500).end('{}'); return }
+    const id = profile[1]
+    if (id === '000002') { response.writeHead(404).end(JSON.stringify({ success: false, error: { code: 'FUND_NOT_FOUND' } })); return }
+    if (id === '000001' || id === '000004') {
+      response.end(JSON.stringify({ success: true, data: { id: id === '000004' ? '111111' : id, name: '独立详情测试基金', type: 'hybrid' } })); return
+    }
+    response.writeHead(503).end('{}'); return
+  }
   const match = request.url.match(/^\/api\/v1\/fund\/(\d{6})\/observation$/)
   if (!match) { response.end(JSON.stringify({ success: true, data: null })); return }
   const id = match[1]

@@ -45,8 +45,8 @@ test('guest can use the existing fund search to open the unchanged fund workspac
   await input.fill('029367')
   await expect(dialog.getByRole('button', { name: /测试精选基金/ })).toBeVisible()
   await dialog.getByRole('button', { name: /测试精选基金/ }).click()
-  await expect(page).toHaveURL(/\?fund=029367/)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('基金估值')
+  await expect(page).toHaveURL('/fund/029367')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('029367')
   await page.goBack()
   await expect(page.getByRole('link', { name: /测试精选基金029367/ })).toBeVisible()
 })
@@ -70,10 +70,10 @@ test('returning users can resume their first watchlist fund without fetching tra
     { funds: [{ fund_id: '019204', fund: { id: '019204', name: '自选样本' } }] },
   ] } }))
   await page.goto('/')
-  await expect(page.getByRole('link', { name: /自选样本/ })).toHaveAttribute('href', '/?fund=019204')
+  await expect(page.getByRole('link', { name: /自选样本/ })).toHaveAttribute('href', '/fund/019204')
   expect(requests).toEqual([])
   await page.getByRole('link', { name: /自选样本/ }).click()
-  await expect(page).toHaveURL('/?fund=019204')
+  await expect(page).toHaveURL('/fund/019204')
   await expect(page.getByRole('button', { name: '手动刷新' })).toBeVisible()
 })
 

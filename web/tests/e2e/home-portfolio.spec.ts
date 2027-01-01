@@ -31,7 +31,7 @@ test('official home groups lots, matches holdings, and loads no transactions, es
   for (const value of ['¥2,110.00', '-¥90.00', '+¥50.00', '今日变动', '2 只基金', '已计价 3/3 笔']) await expect(summary).toContainText(value)
   const moves = page.getByRole('region', { name: '盈亏来源' })
   await expect(moves.getByRole('link', { name: /稳健混合/ })).toContainText('+¥90.00')
-  await expect(moves.getByRole('link', { name: /成长精选/ })).toHaveAttribute('href', '/?fund=000002')
+  await expect(moves.getByRole('link', { name: /成长精选/ })).toHaveAttribute('href', '/fund/000002')
   await moves.getByRole('button', { name: '持有盈亏' }).click()
   await expect(moves.getByRole('link', { name: /成长精选/ })).toContainText('-¥300.00')
   await expect(moves.getByRole('link', { name: /稳健混合/ })).toContainText('+¥210.00')
