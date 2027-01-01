@@ -253,6 +253,17 @@ func main() {
 
 	activity := handler.NewActivity()
 
+	// Opt in to a locally reviewed, immutable snapshot. A broken pilot archive
+	// must not prevent users from opening the ledger or updating their holdings.
+	lensHandler := handler.PortfolioLens(nil)
+	if dir := strings.TrimSpace(os.Getenv("FUNDLIVE_DISCLOSURE_DIR")); dir != "" {
+		if archive, loadErr := service.LoadDisclosureArchive(os.DirFS(dir)); loadErr != nil {
+			log.Printf("[portfolio-lens] disabled: %v", loadErr)
+		} else {
+			lensHandler = handler.PortfolioLens(service.NewPortfolioLens(archive, fundHoldingRepo, fundRepo))
+		}
+	}
+
 	// Setup Gin router
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
@@ -304,6 +315,7 @@ func main() {
 			user.POST("/watchlist/groups/:groupId/funds", activity.Watchlist, userHandler.AddWatchlistFund)
 			user.DELETE("/watchlist/groups/:groupId/funds/:fundId", userHandler.RemoveWatchlistFund)
 			user.GET("/holdings", userHandler.ListFundHoldings)
+			user.GET("/holdings/lens", lensHandler)
 			user.POST("/holdings", activity.Holdings, userHandler.CreateFundHolding)
 			user.POST("/holdings/batch", activity.Holdings, userHandler.CreateFundHoldingsBatch)
 			user.GET("/holdings/transactions", userHandler.ListFundHoldingTransactions)

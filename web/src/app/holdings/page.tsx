@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Wallet } from "lucide-react";
+import { ScanEye, Wallet } from "lucide-react";
 import { AccountAreaShell } from "@/components/account-area-shell";
 import { ActionButton } from "@/components/ui/action-button";
 import {
@@ -709,6 +709,11 @@ function HoldingsWorkspace() {
               estimatesByFundID={estimatesByFundID}
               metricScope={metricScope}
             />
+            {process.env.NEXT_PUBLIC_PORTFOLIO_LENS === 'true' && (
+              <ActionButton href="/holdings/lens" prefetch={false} variant="subtle" className="w-full sm:w-auto">
+                <ScanEye size={17} aria-hidden="true" />基金透视镜
+              </ActionButton>
+            )}
             <HoldingsViewControls
               viewMode={viewMode}
               sortMode={sortMode}

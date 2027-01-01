@@ -60,6 +60,7 @@
 - Core routes/screens:
   - `/`: search, comparison, account summary or a minimal grid. Keep old `/?fund=code` bookmarks usable.
   - `/fund/[fundId]`: shareable six-digit detail. Group dated official NAV separately from intraday estimates. Link directly to disclosure, sector and source panels. Use public identity only for metadata; keep indexing off until quality gates are verified.
+  - `/holdings/lens`: opt-in private pilot. Separate the official valuation day from the selected disclosure period. Show known coverage and the uncovered remainder; no absolute balances, missing-as-zero or implicit normalization. Expand stocks to audit contributing share classes.
   - `/admin/data-quality`: administrator-only read-only snapshot. Catalog batches are inferred; late data, unavailable data and suspect dates are distinct states.
   - `/watchlist`: guest funds stay local until an explicit deduplicated merge. Account groups and current estimates come before management. The sample action writes only watchlist data after confirmation, never portfolio entries.
   - `/observations`: shared fund search → recently viewed funds → explicitly partial public reference directory; no ranking or separate watchlist management.
