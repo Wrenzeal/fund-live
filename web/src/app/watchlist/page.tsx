@@ -129,6 +129,7 @@ export default function WatchlistPage() {
 
   return (
     <AccountAreaShell title={guest ? '本机自选' : '我的自选'} description={description}>
+      {!loading && <ActionButton href="/compare" variant="subtle" size="sm" className="mb-4">多基金撞衫图</ActionButton>}
       {loading ? (
         <Surface padding="none" className="h-56 animate-pulse"><span className="sr-only">正在加载自选分组</span></Surface>
       ) : !user ? (

@@ -20,7 +20,7 @@ export default function MethodologyPage() {
           title="基金估值如何计算，数据能说明什么？"
           description="FundLive（涨了多少）是基金数据观察工具。盘中估值是根据公开资料计算的参考值，官方净值是基金管理人公布的结果；两者不相同。"
         />
-        <p className="text-sm text-theme-secondary">维护方：FundLive 项目 · 说明更新：<time dateTime="2026-10-28">2026-10-28</time>。此日期是说明文档更新日期，不是行情或持仓披露日期。</p>
+        <p className="text-sm text-theme-secondary">维护方：FundLive 项目 · 说明更新：<time dateTime="2026-12-15">2026-12-15</time>。此日期是说明文档更新日期，不是行情或持仓披露日期。</p>
 
         <Surface as="section" aria-labelledby="estimation-method" padding="md">
           <h2 id="estimation-method" className="text-xl font-semibold text-theme-primary">盘中估值和官方净值有什么区别？</h2>
@@ -40,6 +40,16 @@ export default function MethodologyPage() {
             <p>持仓来自历史定期披露。即使披露完整，当前实际持仓仍可能改变；覆盖率不等于准确率、置信概率或收益保证。观察页的「已披露资产占比」描述披露范围，也不能替代盘中行情的可用范围。</p>
             <p>核对数据时应分别查看持仓报告期、行情时间、系统读取时间和净值日期。系统刚读取一条数据，不意味着数据对应的事件刚刚发生。</p>
           </div>
+        </Surface>
+
+        <Surface as="section" aria-labelledby="analysis" padding="md">
+          <h2 id="analysis" tabIndex={-1} className="scroll-mt-24 text-xl font-semibold text-theme-primary">3.1 的对比、贡献和收益分别怎么算？</h2>
+          <dl className="mt-4 space-y-4 text-sm leading-7 text-theme-secondary">
+            <div><dt className="font-semibold text-theme-primary">多基金撞衫图</dt><dd>只比较已核验的同季重仓表。两只基金持有同一股票，分别占基金净值 6% 和 4%，这一行就计入 4%。行业重合先按 FundLive 分类汇总再取较小值。未披露不等于没有持仓，待核不等于零。示例只演示固定季报，不代表实时账户。</dd></div>
+            <div><dt className="font-semibold text-theme-primary">基金透视镜</dt><dd>以同日官方净值计算个人持仓市值。某基金占你的组合 20%，季报中某股票占该基金 6%，这只基金带来的股票占比约为 1.2%。无报告的基金仍计入总市值。上市地区不代表公司收入来源，主题可能重叠。</dd></div>
+            <div><dt className="font-semibold text-theme-primary">涨跌贡献与误差</dt><dd>基金详情只计算有可核验时点的沪深直接重仓股。权重 6% 的股票涨 2%，贡献为 +0.12 个百分点。误差报告另用固定方法，比较交易日 14:55 至收盘前留存的首个合格估值与随后公布的同日涨跌幅。取最近 30 次有效配对，不用事后补绘的分时数据。</dd></div>
+            <div><dt className="font-semibold text-theme-primary">收益日历</dt><dd>用期末市值减期初市值、减新增买入本金，加现金分红和扣费后的赎回净额。红利再投只增加份额，赎回费不再扣一次。计价日不是到账日，凭据不足时不展示受影响的日、周或月合计。</dd></div>
+          </dl>
         </Surface>
 
         <Surface as="section" aria-labelledby="other-fund-types" padding="md">

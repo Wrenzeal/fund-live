@@ -12,6 +12,7 @@ import (
 // A node represents one verified portfolio, or a single unresolved code. The
 // representative code is one of the inputs, never an inferred sibling.
 type DisclosureNode struct {
+	Classified *decimal.Decimal `json:"classified_percent,omitempty"`
 	DisclosureSide
 	Shares []string `json:"shares"`
 	Status string   `json:"status"`
@@ -28,12 +29,14 @@ type DisclosureChange struct {
 }
 
 type DisclosurePair struct {
-	Changes  []DisclosureChange    `json:"changes,omitempty"`
-	Left     int                   `json:"left_index"`
-	Right    int                   `json:"right_index"`
-	Current  DisclosureComparison  `json:"current"`
-	Previous *DisclosureComparison `json:"previous,omitempty"`
-	Change   *decimal.Decimal      `json:"change_pp,omitempty"`
+	SectorOverlap *decimal.Decimal      `json:"sector_overlap_percent,omitempty"`
+	Sectors       []SectorMatch         `json:"sectors,omitempty"`
+	Changes       []DisclosureChange    `json:"changes,omitempty"`
+	Left          int                   `json:"left_index"`
+	Right         int                   `json:"right_index"`
+	Current       DisclosureComparison  `json:"current"`
+	Previous      *DisclosureComparison `json:"previous,omitempty"`
+	Change        *decimal.Decimal      `json:"change_pp,omitempty"`
 }
 
 type DisclosureMatrix struct {
@@ -100,9 +103,19 @@ func (a *DisclosureArchive) Matrix(codes []string, period string, asOf time.Time
 	previous, _ := previousReportingPeriod(period)
 	// Resolve each code at most once per quarter, regardless of matrix size.
 	previousShares := make(map[string]reviewedShare)
-	for _, n := range m.Nodes {
+	sectors := make([]map[string]decimal.Decimal, len(m.Nodes))
+	for i, n := range m.Nodes {
 		slices.Sort(n.Shares)
 		if n.Status == "ready" {
+			sectors[i] = map[string]decimal.Decimal{}
+			var classified decimal.Decimal
+			for _, h := range current[n.Fund].doc.holdings {
+				if sector := classifySecurity(disclosedSecurity(h)).Sector; sector != "" {
+					sectors[i][sector] = sectors[i][sector].Add(h.HoldingRatio)
+					classified = classified.Add(h.HoldingRatio)
+				}
+			}
+			m.Nodes[i].Classified = &classified
 			previousShares[n.Fund] = a.reviewAt(n.Fund, previous, asOf)
 		}
 	}
@@ -112,6 +125,7 @@ func (a *DisclosureArchive) Matrix(codes []string, period string, asOf time.Time
 			p := DisclosurePair{Left: i, Right: j, Current: compareReviewed(current[l.Fund], current[r.Fund], period, asOf)}
 			if p.Current.Weight != nil {
 				m.Ready++
+				p.compareSectors(sectors[i], sectors[j])
 				prior := compareReviewed(previousShares[l.Fund], previousShares[r.Fund], previous, asOf)
 				if prior.Weight != nil && prior.Left.Portfolio == l.Portfolio && prior.Right.Portfolio == r.Portfolio {
 					change := p.Current.Weight.Sub(*prior.Weight)

@@ -155,6 +155,9 @@ func (t *TencentQuoteProvider) parseQuote(symbol string, fields []string) (domai
 		quote.Turnover, _ = parseDecimal(fields[37])
 	}
 
+	if len(fields) > 30 && (symbol == "sh"+quote.StockCode || symbol == "sz"+quote.StockCode) {
+		quote.Observation = domesticObservation(symbol[:2], fields[3], fields[30], "20060102150405", quote)
+	}
 	quote.CurrentPrice = firstNonZeroDecimal(quote.CurrentPrice, quote.OpenPrice, quote.PrevClose)
 	if quote.HighPrice.IsZero() {
 		quote.HighPrice = quote.CurrentPrice

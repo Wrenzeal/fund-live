@@ -22,6 +22,8 @@ import { ActionButton } from '@/components/ui/action-button'
 import { Surface } from '@/components/ui/surface'
 import { StatusBanner } from '@/components/ui/status-banner'
 import { EmptyState } from '@/components/ui/empty-state'
+import { FundContribution } from '@/components/fund-contribution'
+import { contributionTableEstimate, fundContribution } from '@/lib/fund-contribution'
 import { ValuationBasis } from '@/components/valuation-basis'
 import { RefreshCw, Layers3, ArrowRight, MousePointer2, BookOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -166,9 +168,22 @@ export function FundWorkspace({ initialFundId: displayFundId, initialName = '', 
   const holdingsLoading = isFundInfoLoading || holdingsCache === 'warming'
   const holdingsStatus = holdingsLoading ? '读取中' : isHoldingsError ? '暂不可用' : '暂无数据'
   const estimateStatus = isDashboardLoading || isDashboardWarming ? '读取中' : isDashboardError ? '暂不可用' : '暂无数据'
+  const contribution = standalone ? fundContribution({
+    fundId: displayFundId,
+    holdingsFundId: holdingsFund?.id,
+    holdingsSource: holdingsDataSource,
+    targetLayer: holdingsDisplayLevel === 'target_layer',
+    items: holdingsDisplayItems,
+    estimate: activeEstimate,
+    market: marketStatus,
+    loading: holdingsLoading || isDashboardLoading || isDashboardWarming || marketStatus.isLoading,
+    failed: isHoldingsError || isDashboardError || Boolean(marketStatus.error),
+    stale: cacheStatus === 'stale' || holdingsCache === 'stale',
+  }) : undefined
+  const tableEstimate = contribution ? contributionTableEstimate(contribution, activeEstimate) : activeEstimate
   const disclosures = (
     <div className="min-w-0 scroll-mt-32" id="disclosures">
-      <HoldingsTable estimate={activeEstimate} displayLevel={holdingsDisplayLevel} items={holdingsDisplayItems}
+      <HoldingsTable estimate={tableEstimate} displayLevel={holdingsDisplayLevel} items={holdingsDisplayItems}
         lookthroughAvailable={lookthroughAvailable} holdingsProvenance={holdingsProvenance} reportPeriod={reportPeriod}
         isCallAuction={isCallAuction} isLoading={holdingsLoading} error={isHoldingsError} />
     </div>
@@ -305,16 +320,20 @@ export function FundWorkspace({ initialFundId: displayFundId, initialName = '', 
                   className="min-w-0 rounded-2xl"
                 />
               )}
-              <ValuationBasis
-                fundId={displayFundId}
-                estimate={activeEstimate}
-                items={holdingsDisplayItems}
-                reportPeriod={reportPeriod}
-                targetLayer={holdingsDisplayLevel === 'target_layer'}
-                auction={isCallAuction}
-                holdingsStatus={holdingsStatus}
-                estimateStatus={estimateStatus}
-              />
+              {contribution ? (
+                <FundContribution key={displayFundId} fundId={displayFundId} report={contribution} />
+              ) : (
+                <ValuationBasis
+                  fundId={displayFundId}
+                  estimate={activeEstimate}
+                  items={holdingsDisplayItems}
+                  reportPeriod={reportPeriod}
+                  targetLayer={holdingsDisplayLevel === 'target_layer'}
+                  auction={isCallAuction}
+                  holdingsStatus={holdingsStatus}
+                  estimateStatus={estimateStatus}
+                />
+              )}
               {navFirst ? disclosures : history}
             </div>
 

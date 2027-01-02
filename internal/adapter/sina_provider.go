@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/RomaticDOG/fund/internal/domain"
+	"github.com/RomaticDOG/fund/internal/trading"
 	"github.com/go-resty/resty/v2"
 	"github.com/shopspring/decimal"
 	"golang.org/x/text/encoding/simplifiedchinese"
@@ -174,10 +175,27 @@ func (s *SinaFinanceProvider) parseResponse(body string, stockCodes []string) (m
 			continue // Skip malformed data
 		}
 
+		if exchange == "sh" || exchange == "sz" {
+			quote.Observation = domesticObservation(exchange, fields[3], fields[30]+" "+fields[31], "2006-01-02 15:04:05", quote)
+		}
 		result[stockCode] = quote
 	}
 
 	return result, nil
+}
+
+// The valuation may fall back to a bid, open or previous close. Never stamp
+// these as actual trades, or substitute the fetch time for the provider time.
+func domesticObservation(exchange, rawPrice, stamp, layout string, quote domain.StockQuote) *domain.QuoteObservation {
+	price, err := parseDecimal(rawPrice)
+	if err != nil || !price.IsPositive() || !price.Equal(quote.CurrentPrice) || !quote.PrevClose.IsPositive() {
+		return nil
+	}
+	at, err := time.ParseInLocation(layout, strings.TrimSpace(stamp), trading.TradingLocation())
+	if err != nil {
+		return nil
+	}
+	return &domain.QuoteObservation{Exchange: domain.Exchange(strings.ToUpper(exchange)), QuotedAt: at}
 }
 
 // parseQuoteByExchange parses quote data based on exchange type.

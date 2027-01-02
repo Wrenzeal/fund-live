@@ -945,3 +945,38 @@ func TestUserHandlerGetFundHoldingTransactionDetail(t *testing.T) {
 		t.Fatalf("impact chain empty: %+v", response.Data)
 	}
 }
+
+func TestReturnCalendarSettledSaleRequiresReceipt(t *testing.T) {
+	funds := repository.NewMemoryFundRepository()
+	users := repository.NewMemoryUserRepository()
+	svc := service.NewUserPreferenceService(funds, users, users, users, users)
+	h, err := svc.CreateFundHolding(t.Context(), "owner", "005827", "50000", "2026-03-30T14:30:00+08:00", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.UpdateFundHolding(t.Context(), "owner", h.ID, domain.UpdateFundHoldingInput{Amount: "50000", Shares: "40000", ConfirmedNav: "1.25", ConfirmedNavDate: "2026-03-30", TradeAt: "2026-03-30T14:30:00+08:00"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := gin.New()
+	r.POST("/:holdingId/sell/settled", func(c *gin.Context) { c.Set("current_user", &domain.User{ID: "owner"}) }, NewUserHandler(svc, users, domain.QuoteSourceSina).SellSettledHolding)
+	check := func(receipt string, want int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, httptest.NewRequest("POST", "/"+h.ID+"/sell/settled", strings.NewReader(`{"shares":"1000","trade_at":"2026-04-01T14:00:00+08:00"`+receipt+`}`)))
+		if w.Code != want {
+			t.Fatal(w.Code, w.Body.String())
+		}
+	}
+	check("", 400)
+	check(`,"redemption_net":"1200"`, 400)
+	check(`,"redemption_net":"1200","redemption_fee":"1.20"`, 200)
+	lots, err := users.ListFundHoldings(t.Context(), "owner")
+	if err != nil || len(lots) != 1 || lots[0].Shares.String() != "39000" || lots[0].Amount.String() != "48750" {
+		t.Fatal(err, lots)
+	}
+	rows, err := svc.ListFundHoldingTransactions(t.Context(), "owner", 10)
+	if err != nil || len(rows) != 3 || rows[0].Metadata["redemption_net"] != "1200.00" || rows[0].Metadata["redemption_fee"] != "1.20" {
+		t.Fatal(err, rows)
+	}
+}

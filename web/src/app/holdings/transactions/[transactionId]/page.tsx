@@ -300,7 +300,7 @@ export default function HoldingTransactionDetailPage() {
                 <div className="rounded-[22px] border border-dashed border-[var(--card-border)] px-4 py-8 text-center text-sm text-theme-muted">暂无扩展字段。</div>
               ) : metadataEntries.map(([key, value]) => (
                 <div key={key} className="grid gap-2 rounded-[18px] border border-[var(--card-border)] bg-[var(--input-bg)]/54 px-3 py-2 text-xs sm:grid-cols-[0.34fr_0.66fr]">
-                  <div className="break-all text-theme-muted">{key}</div>
+                  <div className="break-all text-theme-muted">{key === 'redemption_net' ? '实际到账（元）' : key === 'redemption_fee' ? '赎回费（元）' : key}</div>
                   <div className="break-all font-semibold text-theme-primary">{value || '--'}</div>
                 </div>
               ))}

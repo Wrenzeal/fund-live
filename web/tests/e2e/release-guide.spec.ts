@@ -1,19 +1,19 @@
 import { expect, test } from '@playwright/test'
 
 for (const width of [390, 1440]) {
-  test(`footer opens the 3.0 guide and preserves keyboard navigation at ${width}px`, async ({ page }) => {
+  test(`footer opens the 3.1 guide and preserves keyboard navigation at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/methodology')
     const footer = page.getByRole('navigation', { name: '页脚导航' })
     await expect(footer.getByRole('link', { name: '关于与更正', exact: true })).toHaveAttribute('href', '/about')
-    await footer.getByRole('link', { name: '3.0 上手指南' }).press('Enter')
+    await footer.getByRole('link', { name: '3.1 上手指南' }).press('Enter')
     await expect(page).toHaveURL('/about#quick-start')
     await expect(page.getByRole('heading', { name: '涨了多少 · FundLive', exact: true })).toBeVisible()
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://fund.wrenzeal.top/about')
 
-    const guide = page.getByRole('navigation', { name: 'FundLive 3.0 上手指南' })
+    const guide = page.getByRole('navigation', { name: 'FundLive 3.1 上手指南' })
     await expect(guide.getByRole('heading')).toBeFocused()
-    for (const name of ['查基金', '对比重仓', '游客自选', '资料更正']) {
+    for (const name of ['查基金', '对比重仓', '多基金撞衫图', '游客自选', '收益日历', '核对口径', '资料更正']) {
       await page.keyboard.press('Tab')
       const link = guide.getByRole('link', { name, exact: true })
       await expect(link).toBeFocused()
@@ -32,10 +32,11 @@ test('anonymous guide links reach search, comparison and local watchlist without
   await page.route('**/api/v1/**', route => route.fulfill(
     route.request().url().endsWith('/auth/me') ? { status: 401 } : { json: { success: true, data: null } },
   ))
-  const guide = page.getByRole('navigation', { name: 'FundLive 3.0 上手指南' })
+  const guide = page.getByRole('navigation', { name: 'FundLive 3.1 上手指南' })
   for (const [name, url, target] of [
     ['查基金', '/', page.getByRole('button', { name: '在 FundLive 搜索基金' })],
     ['对比重仓', '/?view=compare#compare-title', page.locator('h2#compare-title')],
+    ['多基金撞衫图', '/compare', page.getByRole('heading', { name: '多基金撞衫图' })],
     ['游客自选', '/watchlist', page.getByRole('searchbox', { name: '搜索基金加入本机自选' })],
   ] as const) {
     await page.goto('/about')

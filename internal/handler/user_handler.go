@@ -89,11 +89,13 @@ type updateFundHoldingRequest struct {
 }
 
 type sellFundHoldingRequest struct {
-	Amount  string `json:"amount"`
-	Shares  string `json:"shares"`
-	TradeAt string `json:"trade_at"`
-	Note    string `json:"note"`
-	SellAll bool   `json:"sell_all"`
+	RedemptionNet string `json:"redemption_net"`
+	RedemptionFee string `json:"redemption_fee"`
+	Amount        string `json:"amount"`
+	Shares        string `json:"shares"`
+	TradeAt       string `json:"trade_at"`
+	Note          string `json:"note"`
+	SellAll       bool   `json:"sell_all"`
 }
 
 type dividendFundHoldingRequest struct {
@@ -887,6 +889,14 @@ func (h *UserHandler) UpdateFundHolding(c *gin.Context) {
 
 // SellFundHolding records a redemption/decrease for a fund-level position.
 func (h *UserHandler) SellFundHolding(c *gin.Context) {
+	h.sellFundHolding(c, false)
+}
+
+func (h *UserHandler) SellSettledHolding(c *gin.Context) {
+	h.sellFundHolding(c, true)
+}
+
+func (h *UserHandler) sellFundHolding(c *gin.Context, settled bool) {
 	user, ok := middleware.CurrentUser(c)
 	if !ok || user == nil {
 		c.JSON(http.StatusUnauthorized, APIResponse{
@@ -914,12 +924,18 @@ func (h *UserHandler) SellFundHolding(c *gin.Context) {
 		return
 	}
 
+	if settled && (strings.TrimSpace(req.RedemptionNet) == "" || strings.TrimSpace(req.RedemptionFee) == "") {
+		c.JSON(http.StatusBadRequest, APIResponse{Error: &APIError{Code: "SETTLEMENT_REQUIRED", Message: "请同时填写实际到账和赎回费。"}})
+		return
+	}
 	holding, err := h.userPreferenceService.SellFundHolding(c.Request.Context(), user.ID, holdingID, domain.SellFundHoldingInput{
-		Amount:  req.Amount,
-		Shares:  req.Shares,
-		TradeAt: req.TradeAt,
-		Note:    req.Note,
-		SellAll: req.SellAll,
+		RedemptionNet: req.RedemptionNet,
+		RedemptionFee: req.RedemptionFee,
+		Amount:        req.Amount,
+		Shares:        req.Shares,
+		TradeAt:       req.TradeAt,
+		Note:          req.Note,
+		SellAll:       req.SellAll,
 	})
 	if err != nil {
 		statusCode, apiErr := mapUserPreferenceError(err)

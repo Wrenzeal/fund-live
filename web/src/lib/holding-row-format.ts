@@ -185,6 +185,8 @@ export interface CorrectionFormState {
 }
 
 export interface SellFormState {
+  net: string
+  fee: string
   amount: string
   shares: string
   tradeDate: string
@@ -230,6 +232,8 @@ export function buildSellFormState(holding: HoldingEntry): SellFormState {
     tradeDate: formatDateForInput(new Date().toISOString()) || formatDateForInput(holding.trade_at || holding.as_of_date),
     note: '',
     sellAll: false,
+    net: '',
+    fee: '',
   }
 }
 

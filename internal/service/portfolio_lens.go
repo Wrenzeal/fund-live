@@ -58,6 +58,7 @@ type LensFund struct {
 }
 
 type LensStock struct {
+	DisclosureLabels
 	Security   string          `json:"security"`
 	Name       string          `json:"name"`
 	Weight     decimal.Decimal `json:"weight_percent"`
@@ -72,7 +73,7 @@ type LensSource struct {
 	Contribution decimal.Decimal `json:"contribution_percent"`
 }
 
-func (a *DisclosureArchive) reportPeriods(at time.Time) []string {
+func (a *DisclosureArchive) ReportPeriods(at time.Time) []string {
 	seen := map[string]bool{}
 	periods := []string{}
 	for _, versions := range a.series {
@@ -88,7 +89,7 @@ func (a *DisclosureArchive) reportPeriods(at time.Time) []string {
 }
 
 func (l *PortfolioLens) Read(ctx context.Context, userID, period string, now time.Time) (PortfolioLensResult, error) {
-	r := PortfolioLensResult{Periods: l.archive.reportPeriods(now), Funds: []LensFund{}, Stocks: []LensStock{}}
+	r := PortfolioLensResult{Periods: l.archive.ReportPeriods(now), Funds: []LensFund{}, Stocks: []LensStock{}}
 	if strings.TrimSpace(userID) == "" {
 		return r, errors.New("missing viewer")
 	}
@@ -211,7 +212,7 @@ func (l *PortfolioLens) project(r *PortfolioLensResult, values map[string]decima
 			key := disclosedSecurity(h)
 			stock := stocks[key]
 			if stock == nil {
-				stock = &LensStock{Security: key, Name: h.StockName}
+				stock = &LensStock{DisclosureLabels: classifySecurity(key), Security: key, Name: h.StockName}
 				stocks[key] = stock
 				portfolios[key] = map[string]bool{}
 			}

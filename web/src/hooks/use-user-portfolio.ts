@@ -215,6 +215,8 @@ export interface UpdateHoldingPayload {
 }
 
 export interface SellHoldingPayload {
+  redemption_net?: string
+  redemption_fee?: string
   amount?: string
   shares?: string
   trade_at?: string
@@ -745,7 +747,9 @@ export function useUserPortfolio(userID: string | null, transactionFilters: Hold
     },
     sellHolding: async (holdingID: string, payload: SellHoldingPayload) => {
       if (!userID) return
-      await request(`/api/v1/user/holdings/${holdingID}/sell`, {
+      // An older server must reject, not execute, a sale whose receipt it cannot store.
+      const route = payload.redemption_net || payload.redemption_fee ? 'sell/settled' : 'sell'
+      await request(`/api/v1/user/holdings/${holdingID}/${route}`, {
         method: 'POST',
         body: JSON.stringify(payload),
       })

@@ -11,7 +11,10 @@ export const metadata: Metadata = publicPageMetadata('关于 FundLive 与资料�
 const guideLinks = [
   { href: '/', label: '查基金', detail: '输入基金名称或代码，核对盘中估值和官方净值各自的日期。' },
   { href: '/?view=compare#compare-title', label: '对比重仓', detail: '在「基金撞衫图」选两只基金，对比同一报告期的前十大重仓股。' },
+  { href: '/compare', label: '多基金撞衫图', detail: '对比 2 至 12 个代码的同季重仓和行业，查看不同份额是否属于同一组合。' },
   { href: '/watchlist', label: '游客自选', detail: '免登录添加基金，只保存在当前浏览器。登录后可预览并确认合并。' },
+  { href: '/holdings/calendar', label: '收益日历', detail: '登录后按日、周、月核对收益，展开日期查看计价净值、分红和到账款。' },
+  { href: '/methodology#analysis', label: '核对口径', detail: '分清重仓权重、个人持仓占比、涨跌贡献和收盘前估值误差。' },
   { href: '#corrections', label: '资料更正', detail: '核对原始披露后，附上基金代码、日期和来源链接反馈问题。' },
 ]
 
@@ -21,7 +24,7 @@ export default function AboutPage() {
       <StaticInfoHero eyebrow="关于与维护" title="涨了多少 · FundLive" description="FundLive 是开源的基金数据观察项目，整理盘中估值、公开披露和市场研究，帮助使用者核对数字、时间和来源。" />
       <Surface as="nav" aria-labelledby="quick-start" padding="md">
         <h2 id="quick-start" tabIndex={-1} className="mb-4 flex scroll-mt-8 flex-wrap items-center gap-3 rounded-sm text-xl font-semibold text-theme-primary">
-          <span className="rounded-md bg-accent-soft px-2 py-1 text-sm font-semibold text-accent tabular-nums">FundLive 3.0</span>
+          <span className="rounded-md bg-accent-soft px-2 py-1 text-sm font-semibold text-accent tabular-nums">FundLive 3.1</span>
           上手指南
         </h2>
         {guideLinks.map(({ href, label, detail }) => (

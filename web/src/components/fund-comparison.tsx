@@ -118,6 +118,7 @@ export function FundComparison() {
           </div>
         </> : <p className="text-xs sm:text-sm">{leftId || rightId ? '再选一只基金，查看共同重仓股。' : '任选两只基金，对比同一报告期的前十大重仓股。'}</p>}
       </section>
+      <Link href="/compare" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold underline underline-offset-4">多基金撞衫图 · 查看行业与季度变化 →</Link>
     </section>
   )
 }

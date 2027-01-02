@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -766,6 +767,27 @@ func parseOptionalNonZeroDecimal(raw string, invalidErr error) (decimal.Decimal,
 	return value, true, nil
 }
 
+var redemptionMoney = regexp.MustCompile(`^[0-9]{1,12}(\.[0-9]{1,2})?$`)
+
+// Treat settlement as evidence for reconciliation, never as the cost removed.
+// An explicit zero fee is distinct from an unknown fee on a legacy transaction.
+func recordRedemptionCash(metadata map[string]string, input domain.SellFundHoldingInput, confirmedShares bool) error {
+	net, fee := strings.TrimSpace(input.RedemptionNet), strings.TrimSpace(input.RedemptionFee)
+	if net == "" && fee == "" {
+		return nil
+	}
+	if !confirmedShares || !redemptionMoney.MatchString(net) || !redemptionMoney.MatchString(fee) {
+		return ErrInvalidHoldingSell
+	}
+	amount := decimal.RequireFromString(net)
+	if !amount.IsPositive() {
+		return ErrInvalidHoldingSell
+	}
+	metadata["redemption_net"] = amount.StringFixed(2)
+	metadata["redemption_fee"] = decimal.RequireFromString(fee).StringFixed(2)
+	return nil
+}
+
 // SellFundHolding records a redemption/decrease and updates the current holding snapshot.
 func (s *UserPreferenceService) SellFundHolding(ctx context.Context, userID, holdingID string, input domain.SellFundHoldingInput) (*domain.UserFundHoldingDetail, error) {
 	holdingID = strings.TrimSpace(holdingID)
@@ -859,7 +881,12 @@ func (s *UserPreferenceService) SellFundHolding(ctx context.Context, userID, hol
 	if input.SellAll {
 		remaining.Amount = decimal.Zero
 		remaining.Shares = decimal.Zero
-		metadata := buildHoldingSellMetadata(holding, &remaining)
+	}
+	metadata := buildHoldingSellMetadata(holding, &remaining)
+	if err := recordRedemptionCash(metadata, input, sharesProvided && sellShares.IsPositive()); err != nil {
+		return nil, err
+	}
+	if input.SellAll {
 		metadata["sell_all"] = "true"
 		if err := s.recordFundHoldingTransaction(ctx, domain.UserFundHoldingTransactionSell, &sellSnapshot, "记录卖出/清仓", metadata); err != nil {
 			return nil, err
@@ -884,7 +911,7 @@ func (s *UserPreferenceService) SellFundHolding(ctx context.Context, userID, hol
 		return nil, err
 	}
 
-	if err := s.recordFundHoldingTransaction(ctx, domain.UserFundHoldingTransactionSell, &sellSnapshot, "记录卖出/减仓", buildHoldingSellMetadata(holding, &remaining)); err != nil {
+	if err := s.recordFundHoldingTransaction(ctx, domain.UserFundHoldingTransactionSell, &sellSnapshot, "记录卖出/减仓", metadata); err != nil {
 		return nil, err
 	}
 

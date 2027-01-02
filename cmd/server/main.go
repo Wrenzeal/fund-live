@@ -228,6 +228,11 @@ func main() {
 	}
 
 	// Initialize handlers
+	accuracy := service.NewEstimateAccuracyService(fundRepo)
+	accuracyCtx, stopAccuracy := context.WithCancel(context.Background())
+	defer stopAccuracy()
+	accuracy.Start(accuracyCtx)
+	accuracyHandler := handler.NewEstimateAccuracyHandler(accuracy)
 	fundHandler := handler.NewFundHandler(valuationService, fundRepo, fundResolver)
 	observationHandler := handler.NewFundObservationHandler(fundRepo, nil)
 	if fundResolver != nil {
@@ -256,10 +261,12 @@ func main() {
 	// Opt in to a locally reviewed, immutable snapshot. A broken pilot archive
 	// must not prevent users from opening the ledger or updating their holdings.
 	lensHandler := handler.PortfolioLens(nil)
+	matrixHandler := handler.DisclosureMatrix(nil)
 	if dir := strings.TrimSpace(os.Getenv("FUNDLIVE_DISCLOSURE_DIR")); dir != "" {
 		if archive, loadErr := service.LoadDisclosureArchive(os.DirFS(dir)); loadErr != nil {
 			log.Printf("[portfolio-lens] disabled: %v", loadErr)
 		} else {
+			matrixHandler = handler.DisclosureMatrix(archive)
 			lensHandler = handler.PortfolioLens(service.NewPortfolioLens(archive, fundHoldingRepo, fundRepo))
 		}
 	}
@@ -287,6 +294,7 @@ func main() {
 	// API v1 routes
 	v1 := router.Group("/api/v1")
 	{
+		v1.POST("/disclosures/matrix", matrixHandler)
 		auth := v1.Group("/auth")
 		{
 			auth.GET("/config", authHandler.Config)
@@ -316,6 +324,8 @@ func main() {
 			user.DELETE("/watchlist/groups/:groupId/funds/:fundId", userHandler.RemoveWatchlistFund)
 			user.GET("/holdings", userHandler.ListFundHoldings)
 			user.GET("/holdings/lens", lensHandler)
+			user.GET("/holdings/codes", handler.HoldingCodes(fundHoldingRepo))
+			user.GET("/holdings/calendar", handler.ReturnCalendar(service.NewReturnCalendar(fundHoldingRepo, fundRepo)))
 			user.POST("/holdings", activity.Holdings, userHandler.CreateFundHolding)
 			user.POST("/holdings/batch", activity.Holdings, userHandler.CreateFundHoldingsBatch)
 			user.GET("/holdings/transactions", userHandler.ListFundHoldingTransactions)
@@ -326,6 +336,8 @@ func main() {
 			user.POST("/holdings/transactions/:transactionId/void", userHandler.VoidFundHoldingTransaction)
 			user.PUT("/holdings/:holdingId", userHandler.UpdateFundHolding)
 			user.POST("/holdings/:holdingId/sell", userHandler.SellFundHolding)
+			// Never let an older API silently drop the new settlement fields.
+			user.POST("/holdings/:holdingId/sell/settled", userHandler.SellSettledHolding)
 			user.POST("/holdings/:holdingId/dividend", userHandler.RecordFundHoldingDividend)
 			user.POST("/holdings/:holdingId/adjustment", userHandler.AdjustFundHoldingShares)
 			user.DELETE("/holdings/:holdingId", userHandler.DeleteFundHolding)
@@ -346,6 +358,7 @@ func main() {
 			fund.GET("/:id/observation", observationHandler.Get)
 			fund.GET("/:id/events", quantHandler.ListFundEvents)
 			fund.GET("/:id/estimate", fundHandler.GetEstimate)
+			fund.GET("/:id/accuracy", accuracyHandler.GetAccuracy)
 			fund.GET("/:id/holdings", fundHandler.GetHoldings)
 			fund.GET("/:id/history", fundHandler.GetHistory)
 			fund.GET("/:id/timeseries", fundHandler.GetTimeSeries)

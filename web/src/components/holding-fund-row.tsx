@@ -271,6 +271,19 @@ export function HoldingFundRow({
       }
     }
 
+    const net = sellForm.net.trim()
+    const fee = sellForm.fee.trim()
+    if (net || fee) {
+      const money = /^\d{1,12}(\.\d{1,2})?$/
+      if (!money.test(net) || Number(net) <= 0 || !money.test(fee)) {
+        setSellError('请同时填写实际到账和赎回费，精确到分。到账需大于 0，免手续费填 0。')
+        return
+      }
+      if ((!sellForm.sellAll && !normalizedShares) || !(currentShares > 0)) {
+        setSellError('核对到账金额需要已确认的卖出份额或全部清仓。')
+        return
+      }
+    }
     setIsSellSaving(true)
     try {
       await Promise.resolve(onSell({
@@ -279,6 +292,8 @@ export function HoldingFundRow({
         trade_at: buildCorrectionTradeAt(sellForm.tradeDate, undefined),
         note: sellForm.note.trim(),
         sell_all: sellForm.sellAll,
+        redemption_net: net || undefined,
+        redemption_fee: fee || undefined,
       }))
       setIsSelling(false)
     } catch (error) {
@@ -922,6 +937,18 @@ export function HoldingFundRow({
               <span className="mt-1 block text-xs leading-5 text-theme-muted">开启后会按当前持仓本金和确认份额记录一笔卖出流水，并移除这条当前持仓快照；如果只是录错基金或录错记录，仍应使用删除。</span>
             </span>
           </label>
+
+          {Number(holding.shares) > 0 && <fieldset className="mt-4 min-w-0">
+            <legend className="text-sm font-semibold">赎回确认单（选填）</legend>
+            <p className="mt-1 text-xs leading-5 text-theme-secondary">按份额减仓或清仓时，可录入扣费后到账金额和费用。免手续费填 0，尚未确认请都留空。收益日历会按卖出计价日核对，不改变剩余成本。</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {(['net', 'fee'] as const).map(key => <label key={key} className="space-y-2 text-xs text-theme-secondary">
+                <span>{key === 'net' ? '实际到账（元）' : '赎回费（元）'}</span>
+                <input inputMode="decimal" value={sellForm[key]} onChange={event => updateSellForm({ [key]: event.target.value })}
+                  className="min-h-11 w-full rounded-xl border border-[var(--input-border)] bg-[var(--input-bg)] px-3 text-sm text-theme-primary" />
+              </label>)}
+            </div>
+          </fieldset>}
 
           {sellError && <div className="mt-3 text-xs text-danger">{sellError}</div>}
 

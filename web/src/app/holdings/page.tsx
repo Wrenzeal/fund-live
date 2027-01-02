@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { ScanEye, Wallet } from "lucide-react";
+import { CalendarDays, Grid2X2, ScanEye, Wallet } from "lucide-react";
 import { AccountAreaShell } from "@/components/account-area-shell";
 import { ActionButton } from "@/components/ui/action-button";
 import {
@@ -697,6 +697,7 @@ function HoldingsWorkspace() {
                 <ActionButton variant="primary" onClick={() => navigateWorkspace("record", "opening")}>录入已有持仓</ActionButton>
                 <ActionButton onClick={() => navigateWorkspace("record")}>记录第一笔</ActionButton>
                 <ActionButton variant="ghost" onClick={() => navigateWorkspace("tools")}>导入历史记录</ActionButton>
+                <ActionButton href="/holdings/calendar" prefetch={false} variant="ghost">收益日历</ActionButton>
               </div>
             }
           />
@@ -709,11 +710,19 @@ function HoldingsWorkspace() {
               estimatesByFundID={estimatesByFundID}
               metricScope={metricScope}
             />
-            {process.env.NEXT_PUBLIC_PORTFOLIO_LENS === 'true' && (
-              <ActionButton href="/holdings/lens" prefetch={false} variant="subtle" className="w-full sm:w-auto">
-                <ScanEye size={17} aria-hidden="true" />基金透视镜
+            <div className="flex flex-wrap gap-2" role="group" aria-label="持仓分析">
+              <ActionButton href="/holdings/calendar" prefetch={false} variant="subtle" size="sm">
+                <CalendarDays size={17} aria-hidden="true" />收益日历
               </ActionButton>
-            )}
+              <ActionButton href="/compare" prefetch={false} variant="subtle" size="sm">
+                <Grid2X2 size={17} aria-hidden="true" />多基金撞衫图
+              </ActionButton>
+              {process.env.NEXT_PUBLIC_PORTFOLIO_LENS === 'true' && (
+                <ActionButton href="/holdings/lens" prefetch={false} variant="subtle" size="sm">
+                  <ScanEye size={17} aria-hidden="true" />基金透视镜
+                </ActionButton>
+              )}
+            </div>
             <HoldingsViewControls
               viewMode={viewMode}
               sortMode={sortMode}

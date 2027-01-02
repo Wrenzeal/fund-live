@@ -213,11 +213,13 @@ type UserFundHoldingBatchCreateResult struct {
 
 // SellFundHoldingInput describes a user redemption/decrease operation.
 type SellFundHoldingInput struct {
-	Amount  string
-	Shares  string
-	TradeAt string
-	Note    string
-	SellAll bool
+	RedemptionNet string
+	RedemptionFee string
+	Amount        string
+	Shares        string
+	TradeAt       string
+	Note          string
+	SellAll       bool
 }
 
 // DividendFundHoldingInput describes a cash dividend or dividend reinvestment record.

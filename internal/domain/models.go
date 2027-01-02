@@ -52,20 +52,27 @@ const (
 	ExchangeUS Exchange = "US" // United States exchanges / overseas tickers
 )
 
+// QuoteObservation identifies a provider-stamped price, not a fallback or cache read time.
+type QuoteObservation struct {
+	Exchange Exchange  `json:"exchange"`
+	QuotedAt time.Time `json:"quoted_at"`
+}
+
 // StockQuote represents real-time stock quote data.
 type StockQuote struct {
-	StockCode     string          `json:"stock_code"`
-	StockName     string          `json:"stock_name"`
-	CurrentPrice  decimal.Decimal `json:"current_price"`  // 现价
-	PrevClose     decimal.Decimal `json:"prev_close"`     // 昨收
-	OpenPrice     decimal.Decimal `json:"open_price"`     // 今开
-	HighPrice     decimal.Decimal `json:"high_price"`     // 最高
-	LowPrice      decimal.Decimal `json:"low_price"`      // 最低
-	ChangePercent decimal.Decimal `json:"change_percent"` // 涨跌幅 (%)
-	ChangeAmount  decimal.Decimal `json:"change_amount"`  // 涨跌额
-	Volume        decimal.Decimal `json:"volume"`         // 成交量
-	Turnover      decimal.Decimal `json:"turnover"`       // 成交额
-	UpdatedAt     time.Time       `json:"updated_at"`
+	Observation   *QuoteObservation `json:"observation,omitempty"`
+	StockCode     string            `json:"stock_code"`
+	StockName     string            `json:"stock_name"`
+	CurrentPrice  decimal.Decimal   `json:"current_price"`  // 现价
+	PrevClose     decimal.Decimal   `json:"prev_close"`     // 昨收
+	OpenPrice     decimal.Decimal   `json:"open_price"`     // 今开
+	HighPrice     decimal.Decimal   `json:"high_price"`     // 最高
+	LowPrice      decimal.Decimal   `json:"low_price"`      // 最低
+	ChangePercent decimal.Decimal   `json:"change_percent"` // 涨跌幅 (%)
+	ChangeAmount  decimal.Decimal   `json:"change_amount"`  // 涨跌额
+	Volume        decimal.Decimal   `json:"volume"`         // 成交量
+	Turnover      decimal.Decimal   `json:"turnover"`       // 成交额
+	UpdatedAt     time.Time         `json:"updated_at"`
 }
 
 // FundEstimate represents the real-time fund valuation estimate.
@@ -84,13 +91,15 @@ type FundEstimate struct {
 
 // HoldingDetail represents the contribution of a single stock to the fund estimate.
 type HoldingDetail struct {
-	StockCode    string          `json:"stock_code"`
-	StockName    string          `json:"stock_name"`
-	HoldingRatio decimal.Decimal `json:"holding_ratio"` // Holding ratio (%)
-	StockChange  decimal.Decimal `json:"stock_change"`  // Individual stock change (%)
-	Contribution decimal.Decimal `json:"contribution"`  // Contribution to fund change
-	CurrentPrice decimal.Decimal `json:"current_price"`
-	PrevClose    decimal.Decimal `json:"prev_close"`
+	Observation     *QuoteObservation `json:"observation,omitempty"`
+	ReportingPeriod string            `json:"reporting_period,omitempty"`
+	StockCode       string            `json:"stock_code"`
+	StockName       string            `json:"stock_name"`
+	HoldingRatio    decimal.Decimal   `json:"holding_ratio"` // Holding ratio (%)
+	StockChange     decimal.Decimal   `json:"stock_change"`  // Individual stock change (%)
+	Contribution    decimal.Decimal   `json:"contribution"`  // Contribution to fund change
+	CurrentPrice    decimal.Decimal   `json:"current_price"`
+	PrevClose       decimal.Decimal   `json:"prev_close"`
 }
 
 const (

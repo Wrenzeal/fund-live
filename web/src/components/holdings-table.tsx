@@ -138,7 +138,7 @@ export function HoldingsTable({
                       <div className="mt-2 flex flex-wrap justify-between gap-2 text-xs text-theme-muted">
                         <span>现价 {formatCurrency(row.current_price).replace('¥', '')}</span>
                         <span>涨跌 <span className={change > 0 ? 'text-up' : change < 0 ? 'text-down' : ''}>{formatPercent(row.stock_change).text}</span></span>
-                        <span>贡献 <span className={contribution > 0 ? 'text-up' : contribution < 0 ? 'text-down' : ''}>{Number.isFinite(contribution) ? (contribution >= 0 ? '+' : '') + contribution.toFixed(4) + '%' : '--'}</span></span>
+                        <span>贡献 <span className={contribution > 0 ? 'text-up' : contribution < 0 ? 'text-down' : ''}>{Number.isFinite(contribution) ? (contribution >= 0 ? '+' : '') + contribution.toFixed(4) + ' 个百分点' : '--'}</span></span>
                       </div>
                     )}
                   </li>
@@ -163,7 +163,7 @@ export function HoldingsTable({
                                 <th className="text-right py-3 px-2">持仓占比</th>
                                 <th className="text-right py-3 px-2">现价</th>
                                 <th className="text-right py-3 px-2">涨跌幅</th>
-                                <th className="text-right py-3 px-2">贡献</th>
+                                <th className="text-right py-3 px-2">贡献（百分点）</th>
                             </tr>
                         )}
                     </thead>
@@ -188,7 +188,7 @@ export function HoldingsTable({
                 ) : isCallAuction ? (
                     <p>集合竞价阶段只展示名称、代码和占比；涨跌幅、贡献等字段在开盘后更新。</p>
                 ) : (
-                    <p><strong>贡献</strong> = 个股涨跌幅 × 持仓占比 / 100，表示该股对基金整体涨跌的影响。</p>
+                    <p><strong>贡献</strong> = 个股涨跌幅 × 持仓占比 / 100，单位为百分点，不是基金的实际收益。</p>
                 )}
               </Disclosure>
             </div>
@@ -218,7 +218,7 @@ function HoldingRow({
     const isNegative = change < 0
     const contribPositive = contribution > 0
     const contribNegative = contribution < 0
-    const contributionText = Number.isFinite(contribution) ? `${contribution >= 0 ? '+' : ''}${contribution.toFixed(4)}%` : '--'
+    const contributionText = Number.isFinite(contribution) ? `${contribution >= 0 ? '+' : ''}${contribution.toFixed(4)}` : '--'
 
     if (displayLevel === 'target_layer') {
         return (

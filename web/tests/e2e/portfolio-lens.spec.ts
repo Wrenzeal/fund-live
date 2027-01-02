@@ -129,3 +129,20 @@ for (const theme of ['dark', 'classic', 'cyber']) {
     }
   })
 }
+
+test('lens classifications retain the full denominator, unknowns and overlapping tags', async ({ page }) => {
+  await mock(page)
+  await page.goto(url)
+  const area = page.getByRole('region', { name: '重仓分类' })
+  await area.getByRole('button', { name: '行业', exact: true }).click()
+  await expect(area).toContainText('未归类')
+  await area.getByText('互联网平台', { exact: true }).click()
+  await expect(area).toContainText('腾讯控股')
+  await expect(area).toContainText('阿里巴巴')
+  await area.getByRole('button', { name: '主题' }).click()
+  await expect(area).toContainText('不可相加')
+  await expect(area).toContainText('CPO/光模块')
+  await area.getByRole('button', { name: '上市地区' }).click()
+  await expect(area).toContainText('中国香港')
+  await expect(area).toContainText('中国内地')
+})

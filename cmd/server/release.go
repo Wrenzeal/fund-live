@@ -18,7 +18,7 @@ func healthResponse(storageMode, emailCodeLogin string, quality *service.Quality
 		"status":           "ok",
 		"timestamp":        time.Now().Unix(),
 		"service":          "FundLive API",
-		"version":          "3.0.0",
+		"version":          "3.1.0-rc.1",
 		"quality_scan":     quality.ScanStatus(time.Now()),
 		"storage_mode":     storageMode,
 		"email_code_login": emailCodeLogin,

@@ -44,14 +44,20 @@ func buildEstimateSnapshotFromQuotes(
 			stockName = holding.StockName
 		}
 
+		observation := quote.Observation
+		if observation != nil && (quote.StockCode != holding.StockCode || observation.Exchange != holding.Exchange) {
+			observation = nil
+		}
 		estimate.HoldingDetails = append(estimate.HoldingDetails, domain.HoldingDetail{
-			StockCode:    holding.StockCode,
-			StockName:    stockName,
-			HoldingRatio: holding.HoldingRatio,
-			StockChange:  quote.ChangePercent,
-			Contribution: contribution.Round(4),
-			CurrentPrice: quote.CurrentPrice,
-			PrevClose:    quote.PrevClose,
+			Observation:     observation,
+			ReportingPeriod: holding.ReportingPeriod,
+			StockCode:       holding.StockCode,
+			StockName:       stockName,
+			HoldingRatio:    holding.HoldingRatio,
+			StockChange:     quote.ChangePercent,
+			Contribution:    contribution.Round(4),
+			CurrentPrice:    quote.CurrentPrice,
+			PrevClose:       quote.PrevClose,
 		})
 	}
 

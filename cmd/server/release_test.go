@@ -23,7 +23,7 @@ func TestHealthResponseIncludesReleaseIdentity(t *testing.T) {
 	for key, want := range map[string]string{
 		"status":           "ok",
 		"service":          "FundLive API",
-		"version":          "3.0.0",
+		"version":          "3.1.0-rc.1",
 		"storage_mode":     "postgres",
 		"email_code_login": "degraded",
 		"commit":           buildCommit,

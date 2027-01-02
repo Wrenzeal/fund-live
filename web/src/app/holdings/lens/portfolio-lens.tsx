@@ -1,13 +1,13 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, ArrowUpRight, ChevronDown, Layers3, RefreshCw, ScanEye } from 'lucide-react'
 import useSWR, { SWRConfig } from 'swr'
 import { ActionButton } from '@/components/ui/action-button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { PageHeading } from '@/components/ui/page-heading'
 import { Surface } from '@/components/ui/surface'
-import { useCurrentUser } from '@/hooks/use-auth'
+import { useAnalysisSession } from '@/hooks/use-analysis-session'
 import { API_BASE_URL } from '@/lib/api-base-url'
 import { authRouteWithReturnTo } from '@/lib/auth-return-to'
 import { cn } from '@/lib/utils'
@@ -21,6 +21,9 @@ interface Fund {
   evidence?: { url: string; pages: string; published_on: string; revision: number }
 }
 interface Stock {
+  sector?: string
+  listing_region?: string
+  themes?: string[]
   security: string
   name: string
   weight_percent: string
@@ -109,6 +112,48 @@ function Evidence({ fund }: { fund: Fund }) {
   return <a href={fund.evidence.url} target="_blank" rel="noopener noreferrer" title={`页码 ${fund.evidence.pages} · 复核版 ${fund.evidence.revision}`} className="inline-flex min-h-11 items-center gap-1 text-sm text-accent hover:underline">
     {fund.id} 查看原文 <ArrowUpRight aria-hidden="true" size={15} />
   </a>
+}
+
+const dimensions = ['股票', '行业', '主题', '上市地区'] as const
+type Dimension = typeof dimensions[number]
+
+function Breakdown({ stocks, dimension }: { stocks: Stock[]; dimension: Dimension }) {
+  const groups = new Map<string, { total: number; items: Stock[] }>()
+  for (const stock of stocks) {
+    const tags = dimension === '主题' ? stock.themes : [dimension === '行业' ? stock.sector : stock.listing_region]
+    for (const tag of tags?.length ? tags : [undefined]) {
+      const name = tag || '未归类'
+      const group = groups.get(name) ?? { total: 0, items: [] }
+      group.items.push(stock)
+      group.total += Number(stock.weight_percent)
+      groups.set(name, group)
+    }
+  }
+  const rows = [...groups.entries()].sort((a, b) => b[1].total - a[1].total)
+  return <>
+    <p className="mb-4 text-sm leading-6 text-theme-secondary">占全部持仓市值的比例，仅统计已覆盖的重仓股。{dimension === '上市地区' ? '按证券上市地分组，不代表公司注册地或收入来源。' : '使用 FundLive 的证券代码分类，不是基金公司的官方分类。'}{dimension === '主题' && '一只股票可属于多个主题，主题占比不可相加。'}</p>
+    <Surface padding="none" className="divide-y divide-[var(--card-border)] tabular-nums">
+      {rows.map(([name, group]) => <details key={name}>
+        <summary className="grid cursor-pointer grid-cols-[minmax(0,1.2fr)_1fr_auto_auto] items-center gap-3 px-4 py-4 text-sm hover:bg-surface-subtle sm:gap-5">
+          <span><strong className="block">{name}</strong><small className="text-theme-secondary">{group.items.length} 只</small></span>
+          <span className="h-2 overflow-hidden rounded-full bg-[var(--card-border)]" aria-hidden="true"><span className={cn('block h-full', name === '未归类' ? 'bg-[var(--accent-secondary)]' : 'bg-accent')} style={{ width: `${100 * group.total / rows[0][1].total}%` }} /></span>
+          <strong>{pct(group.total, 3)}</strong><ChevronDown aria-hidden="true" size={16} />
+        </summary>
+        <div className="bg-surface-subtle px-4 py-2">{group.items.map(s => <p className="flex justify-between gap-3 py-2 text-sm" key={s.security}><span>{s.name} <small className="text-theme-muted">{s.security}</small></span>{pct(s.weight_percent, 3)}</p>)}</div>
+      </details>)}
+    </Surface>
+  </>
+}
+
+function Distribution({ data }: { data: Lens }) {
+  const [dimension, setDimension] = useState<Dimension>('股票')
+  return <section aria-label="重仓分类" className="min-w-0">
+    <div className="mb-4 flex border-b border-[var(--card-border)]">
+      {dimensions.map(name => <button key={name} aria-pressed={name === dimension} onClick={() => setDimension(name)}
+        className={cn('min-h-11 grow border-b-2 text-sm sm:grow-0 sm:px-5', name === dimension ? 'border-[var(--accent-primary)] font-bold text-accent' : 'border-transparent text-theme-secondary')}>{name}</button>)}
+    </div>
+    {dimension === '股票' ? <StockList data={data} /> : <Breakdown key={dimension} dimension={dimension} stocks={data.stocks} />}
+  </section>
 }
 
 function StockList({ data }: { data: Lens }) {
@@ -202,7 +247,7 @@ function Result({ data }: { data: Lens }) {
   return <div className="space-y-5 sm:space-y-7">
     <Coverage data={data} />
     <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1.65fr)_minmax(340px,1fr)]">
-      <StockList data={data} /><FundList data={data} />
+      <Distribution data={data} /><FundList data={data} />
     </div>
   </div>
 }
@@ -243,18 +288,7 @@ function Workspace({ period, setPeriod }: { period: string; setPeriod: (next: st
 }
 
 export function PortfolioLens() {
-  const { user, error, isLoading, mutate } = useCurrentUser()
-  const [checking, setChecking] = useState(false)
-  useEffect(() => {
-    let revision = 0
-    function recheck() {
-      const check = ++revision
-      setChecking(true)
-      void mutate().catch(() => undefined).finally(() => { if (revision === check) setChecking(false) })
-    }
-    window.addEventListener('focus', recheck)
-    return () => { revision++; window.removeEventListener('focus', recheck) }
-  }, [mutate])
+  const { user, isLoading, error, checking, mutate } = useAnalysisSession()
   return <>
     <div className="flex items-center justify-between gap-2">
       <ActionButton href="/holdings" variant="ghost" size="sm" className="-ml-2"><ArrowLeft size={16} />返回持仓</ActionButton>
