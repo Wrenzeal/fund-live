@@ -56,7 +56,7 @@ function Breakdown({ report }: { report: Observation }) {
       </div>
       <p className="mt-3 text-xs leading-5 text-theme-secondary">
         本基金披露报告期 {report.period}<br />
-        {report.source}行情 · 北京时间 {report.day} {times[0]}{last !== times[0] && `–${last}`}
+        {report.source}{times[0] >= '15:00:00' ? '盘后行情' : '行情'} · 北京时间 {report.day} {times[0]}{last !== times[0] && `–${last}`}
       </p>
       <p className="mt-3 text-xs leading-5 text-theme-secondary">按披露权重计算，不放大至满仓。观察贡献不等于基金预估涨跌幅或官方确认收益。</p>
       <div className="mt-4 flex flex-wrap justify-between gap-1 border-t border-[var(--card-border)] pt-3 text-xs text-theme-muted">
@@ -73,7 +73,7 @@ function Breakdown({ report }: { report: Observation }) {
           </ul>
         </>}
         <p className="mt-3">单股贡献（百分点）＝披露权重（%）× 较昨收涨跌幅（%）÷ 100。先合计再舍入。基金估值则将有行情的持仓权重重新折算至 100%。实际仓位可能已变，收益以官方净值为准。</p>
-        <p className="mt-2">仅计入报告期末距行情日不超过 120 天的沪深股票。盘中取本时段近 5 分钟行情，午休取上午收盘行情，其他休市时段取最近交易日收盘行情。</p>
+        <p className="mt-2">仅计入报告期末距行情日不超过 120 天的沪深股票。盘中取本时段近 5 分钟行情，午休取上午收盘行情，其他休市时段取最近交易日 15:00 后的行情。显示的是数据源标注时间，不是基金净值发布时间。</p>
       </Disclosure>
     </>
   )

@@ -13,13 +13,19 @@ const quotes = items.slice(0, 3).map((item, i) => ({
 }))
 
 async function openDetail(page: Page, options: {
-  details?: readonly unknown[]; stocks?: readonly unknown[]; source?: string; holdingsSource?: string; stale?: boolean; target?: boolean; auction?: boolean
+  weekend?: boolean; details?: readonly unknown[]; stocks?: readonly unknown[]; source?: string; holdingsSource?: string; stale?: boolean; target?: boolean; auction?: boolean
 } = {}) {
-  await page.clock.setFixedTime(new Date('2026-11-03T10:25:00+08:00'))
+  const now = options.weekend ? '2026-11-07T10:25:00+08:00' : '2026-11-03T10:25:00+08:00'
+  await page.clock.setFixedTime(new Date(now))
   await page.route('**/api/v1/**', route => {
     const path = new URL(route.request().url()).pathname
     const ok = (data: unknown, meta?: unknown) => route.fulfill({ json: { success: true, data, meta } })
     if (path.endsWith('/auth/me')) return route.fulfill({ status: 401, json: { success: false } })
+    if (path.endsWith('/market/status') && options.weekend) return ok({
+      is_trading: false, is_trading_day: false, session: 'weekend', current_time: now, timezone: 'Asia/Shanghai',
+      current_date: '2026-11-07', display_date: '2026-11-06', last_trading_day: '2026-11-06',
+      previous_trading_day: '2026-11-06', next_trading_day: '2026-11-09',
+    })
     if (path.endsWith('/market/status')) return ok({
       is_trading: !options.auction, is_trading_day: true, session: options.auction ? 'call_auction' : 'morning',
       current_time: time, current_date: '2026-11-03', display_date: '2026-11-03', last_trading_day: '2026-11-03',
@@ -30,7 +36,7 @@ async function openDetail(page: Page, options: {
     }, { data_source: options.holdingsSource })
     if (path.endsWith('/dashboard')) return ok({ fund, time_series: [], estimate: {
       fund_id: fund.id, change_percent: '-0.4444', estimate_nav: '1.4933', prev_nav: '1.5', total_hold_ratio: '18',
-      data_source: options.source ?? 'sina', calculated_at: time, holding_details: options.details ?? quotes,
+      data_source: options.source ?? 'sina', calculated_at: options.weekend ? now : time, holding_details: options.details ?? quotes,
     } }, { cache_status: options.stale ? 'stale' : '' })
     if (path.endsWith('/history')) return ok({ fund_id: fund.id, points: [] })
     if (path.endsWith('/timeseries')) return ok({ points: [] })
@@ -97,3 +103,24 @@ for (const [reason, options] of [
     await expect(page.locator('#disclosures')).not.toContainText('88.8800')
   })
 }
+
+
+test('post-close provider timestamps stay on the displayed trading day', async ({ page }) => {
+  const stamps = ['2026-11-06T15:34:58+08:00', '2026-11-06T16:30:00+08:00', '2026-11-07T00:00:00+08:00']
+  const panel = await openDetail(page, { weekend: true, details: quotes.map((row, i) => ({
+    ...row, observation: { exchange: 'SH', quoted_at: stamps[i] },
+  })) })
+  await expect(panel).toContainText('已覆盖 14.00%')
+  await expect(panel).toContainText('15:34:58–16:30:00')
+  await expect(panel).toContainText('盘后')
+  await expect(panel).toContainText('-0.0800 个百分点')
+})
+
+test('pre-close and previous-day prices cannot serve as post-close observations', async ({ page }) => {
+  const stamps = ['2026-11-06T14:59:59+08:00', '2026-11-05T15:34:58+08:00', '2026-11-07T15:00:00+08:00']
+  const panel = await openDetail(page, { weekend: true, details: quotes.map((row, i) => ({
+    ...row, observation: { exchange: 'SH', quoted_at: stamps[i] },
+  })) })
+  await expect(panel).toContainText('暂不计算贡献')
+  await expect(panel).not.toContainText('已覆盖')
+})

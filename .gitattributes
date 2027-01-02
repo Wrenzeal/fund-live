@@ -4,3 +4,5 @@
 /deploy/backend/*.timer text eol=lf
 /scripts/build-backend-release.sh text eol=lf
 /scripts/bootstrap-fund-live.sh text eol=lf
+/deploy/preview/*.sh text eol=lf
+/deploy/preview/*.yaml text eol=lf

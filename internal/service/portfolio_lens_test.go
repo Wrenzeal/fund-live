@@ -89,7 +89,7 @@ func TestPortfolioLensWeightsAndUncovered(t *testing.T) {
 		}
 	}
 	prior, err := NewPortfolioLens(a, s, s).Read(t.Context(), "owner", "2026-06-30", at)
-	if err != nil || prior.Matched != 2 || prior.NAVDate != r.NAVDate || prior.Unmatched.String() != "50" {
+	if err != nil || prior.Matched != 4 || prior.NAVDate != r.NAVDate || prior.Unmatched.String() != "30" || prior.Covered.String() != "42.283" {
 		t.Fatal(err, prior)
 	}
 }

@@ -1,0 +1,34 @@
+{
+  "id": "007639-2026Q3",
+  "revision": 1,
+  "url": "https://www.99fund.com/announcement/zx/upload/2026/20261026/acdb555fdc1b4f60b87e283d027a2ab9.pdf",
+  "sha256": "79272152636e5ead5168774575fb94fb2a89746e72996f77f664e6e6c577511c",
+  "pages": "1, 3–4, 12–14 (§5.3.1), 18",
+  "published_on": "2026-10-27",
+  "recorded_at": "2027-01-02T09:18:36+08:00",
+  "review": "verified",
+  "name": "汇添富竞争优势灵活配置混合",
+  "portfolio": "007639",
+  "shares": [
+    "007639"
+  ],
+  "valid_from": "2026-09-30",
+  "valid_until": "2026-10-01",
+  "period": "2026-09-30",
+  "net_assets": {
+    "007639": "4588828867.36"
+  },
+  "expected_rows": 10,
+  "stocks": [
+    {"market": "SH", "code": "688361", "name": "中科飞测", "value": "455217898.17", "weight": "9.92"},
+    {"market": "SH", "code": "688072", "name": "拓荆科技", "value": "437001600.00", "weight": "9.52"},
+    {"market": "SH", "code": "688012", "name": "中微半导体设备", "value": "432237946.60", "weight": "9.42"},
+    {"market": "SH", "code": "688825", "name": "长鑫科技", "value": "375665571.86", "weight": "8.19"},
+    {"market": "SH", "code": "688627", "name": "精智达技术", "value": "361171403.60", "weight": "7.87"},
+    {"market": "SZ", "code": "002371", "name": "北方华创", "value": "324409224.08", "weight": "7.07"},
+    {"market": "SZ", "code": "300604", "name": "长川科技", "value": "319306282.32", "weight": "6.96"},
+    {"market": "SH", "code": "688037", "name": "芯源微电子", "value": "319259084.94", "weight": "6.96"},
+    {"market": "SH", "code": "688409", "name": "富创精密", "value": "309584721.60", "weight": "6.75"},
+    {"market": "SH", "code": "688120", "name": "华海清科", "value": "282123730.98", "weight": "6.15"}
+  ]
+}

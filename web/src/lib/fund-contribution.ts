@@ -68,8 +68,11 @@ function quoteWindow({ session, displayDate, currentTime, currentDate }: Input['
     if (now < start || now > end) return
     return { from: Math.max(start, now - maxLag), to: now }
   }
-  const close = session === 'lunch_break' ? at(11, 30) : at(15)
-  return { from: close, to: Math.min(close + maxLag, now) }
+  if (session === 'lunch_break') return { from: at(11, 30), to: Math.min(at(11, 35), now) }
+  // Providers can re-stamp the final daily quote long after 15:00. This is a
+  // post-close observation, never a timestamp for prospective accuracy samples.
+  if (session === 'after_hours' ? displayDate !== currentDate : displayDate === currentDate) return
+  return { from: at(15), to: Math.min(dayStart + dayMs - 1, now) }
 }
 
 function observe(item: FundHoldingsDisplayItem, weight: number, detail: Detail | undefined, period: string,

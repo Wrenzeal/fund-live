@@ -1,0 +1,36 @@
+{
+  "id": "003095-2026Q2",
+  "revision": 1,
+  "url": "https://www.zofund.com/tempdir/minisite/20260720/f0ec025f-f390-43bb-aebb-6df69a763e59_1784547746274.pdf",
+  "sha256": "075e81ea868bc69f9ede9a668118a736272262ee4fe7b64eb1ec6cb3a0c119af",
+  "pages": "1–3, 9 (§5.3.1), 13",
+  "published_on": "2026-07-21",
+  "recorded_at": "2027-01-02T09:21:26+08:00",
+  "review": "verified",
+  "name": "中欧医疗健康混合",
+  "portfolio": "003095",
+  "shares": [
+    "003095",
+    "003096"
+  ],
+  "valid_from": "2026-06-30",
+  "valid_until": "2026-07-01",
+  "period": "2026-06-30",
+  "net_assets": {
+    "003095": "12735565685.72",
+    "003096": "12034814036.87"
+  },
+  "expected_rows": 10,
+  "stocks": [
+    {"market": "SZ", "code": "002821", "name": "凯莱英", "value": "2618164944.00", "weight": "10.57"},
+    {"market": "SH", "code": "688506", "name": "百利天恒", "value": "2450231966.16", "weight": "9.89"},
+    {"market": "SH", "code": "600276", "name": "恒瑞医药", "value": "2441669547.68", "weight": "9.86"},
+    {"market": "SH", "code": "603259", "name": "药明康德", "value": "2440578905.19", "weight": "9.85"},
+    {"market": "SZ", "code": "002653", "name": "海思科", "value": "2135548949.80", "weight": "8.62"},
+    {"market": "SZ", "code": "300759", "name": "康龙化成", "value": "2094182207.37", "weight": "8.45"},
+    {"market": "SZ", "code": "002422", "name": "科伦药业", "value": "2015574831.72", "weight": "8.14"},
+    {"market": "SZ", "code": "300347", "name": "泰格医药", "value": "1073470272.00", "weight": "4.33"},
+    {"market": "SH", "code": "688578", "name": "艾力斯", "value": "835265995.20", "weight": "3.37"},
+    {"market": "SH", "code": "688180", "name": "君实生物", "value": "500922596.42", "weight": "2.02"}
+  ]
+}

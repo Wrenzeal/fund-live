@@ -14,6 +14,10 @@ on:
       - 'web/tests/fixtures/portfolio-lens.json'
       - 'web/src/app/compare/example.json'
       - 'cmd/server/main.go'
+      - 'cmd/check-accuracy/**'
+      - 'internal/service/analysis_postgres_test.go'
+      - 'internal/service/estimate_preview_feeds_test.go'
+      - 'deploy/preview/**'
       - 'internal/handler/disclosure_matrix*.go'
       - 'internal/handler/estimate_accuracy*.go'
       - 'internal/handler/return_calendar*.go'
@@ -40,6 +44,10 @@ on:
       - 'web/tests/fixtures/portfolio-lens.json'
       - 'web/src/app/compare/example.json'
       - 'cmd/server/main.go'
+      - 'cmd/check-accuracy/**'
+      - 'internal/service/analysis_postgres_test.go'
+      - 'internal/service/estimate_preview_feeds_test.go'
+      - 'deploy/preview/**'
       - 'internal/handler/disclosure_matrix*.go'
       - 'internal/handler/estimate_accuracy*.go'
       - 'internal/handler/return_calendar*.go'
@@ -85,3 +93,19 @@ jobs:
         run: TZ=UTC go test -mod=readonly -count=1 ./internal/service ./internal/handler ./cmd/discover-disclosures -run '^Test(DisclosureNotice|Discover|PortfolioLens)'
       - name: Verify 3.1 API wiring, cash flows, original weights and frozen samples
         run: TZ=UTC go test -mod=readonly -count=1 ./cmd/server ./internal/adapter ./internal/handler ./internal/service -run '^Test(DisclosureMatrix|Contribution|ReturnCalendar|EstimateAccuracy|UserHandlerSell|UserPreferenceServiceSells)'
+      - name: Check offline sample health and disposable PostgreSQL reconstructions
+        run: |
+          set -euo pipefail
+          bash -n deploy/preview/build.sh
+          sh -n deploy/preview/check-postgres.sh
+          go test -mod=readonly -count=1 ./cmd/check-accuracy
+          export POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+          db=$(docker run --rm -d -p 127.0.0.1::5432 -e POSTGRES_PASSWORD postgres:15-alpine)
+          trap 'docker stop "$db" >/dev/null' EXIT
+          export FUNDLIVE_QUALITY_TEST_PORT="$(docker port "$db" 5432/tcp | cut -d: -f2)"
+          test -n "$FUNDLIVE_QUALITY_TEST_PORT"
+          for attempt in $(seq 1 30); do
+            if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres >/dev/null; then break; fi
+            sleep 1
+          done
+          TZ=UTC PGPASSWORD="$POSTGRES_PASSWORD" go test -mod=readonly -count=1 -v ./internal/service -run '^Test(Quality|Analysis)Postgres$'

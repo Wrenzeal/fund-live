@@ -33,3 +33,5 @@ $env:ESTIMATE_ACCURACY_FUNDS = '000001,003095'
 - `sample_count < target` 时 `insufficient=true`；没有有效样本时三项汇总为 `null`，不输出排名或虚假零值。
 
 回归：`go test ./internal/service ./internal/handler -run EstimateAccuracy -count=1`。页面场景见 `web/tests/e2e/estimate-accuracy.spec.ts`。
+
+运行检查：在与采集服务相同的目录配置下使用 [check-accuracy](../cmd/check-accuracy/README.md)。只查本地文件，不读账本或联网；首次启用前的交易日缺样仍然显示缺失，不要补造。隔离验收环境的构建、测试和停用见[操作说明](../deploy/preview/README.md)。

@@ -26,7 +26,7 @@ func TestDisclosureMatrixRealReports(t *testing.T) {
 		t.Fatalf("bad groups %+v", m.Nodes)
 	}
 	want := []string{"36.56", "13.84", "0", "", "15.6", "0", "", "0", "", ""}
-	priorWeights := map[int]string{0: "34.27", 1: "12.95", 4: "23.01"}
+	priorWeights := map[int]string{0: "34.27", 1: "12.95", 2: "0", 4: "23.01", 5: "0", 7: "0"}
 	for i, p := range m.Pairs {
 		if p.Left >= p.Right || m.Nodes[p.Left].Fund != p.Current.Left.Fund || m.Nodes[p.Right].Fund != p.Current.Right.Fund {
 			t.Fatal(i, p)
@@ -144,5 +144,39 @@ func TestDisclosureMatrixWithholdsChangedIdentityOrSupersededReport(t *testing.T
 		if at.Equal(correction.RecordedAt) && (m.Nodes[0].Status != "pending" || m.Nodes[0].Coverage != nil || p.Current.Weight != nil || m.Ready != 0) {
 			t.Fatal("superseded report leaked")
 		}
+	}
+}
+
+func TestDisclosureMatrixExpandedReports(t *testing.T) {
+	a, err := LoadDisclosureArchive(os.DirFS("../../docs/contracts/fund-disclosures"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	added := readReview(t, "003095-2026Q2").RecordedAt
+	ids := []string{"005827", "009342", "110022", "003095", "003096", "007639", "029367"}
+	m, err := a.Matrix(ids, quarterEnd, added)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.Nodes) != 6 || m.Ready != 10 || m.Nodes[4].Coverage == nil || m.Nodes[4].Coverage.String() != "78.81" || m.Nodes[5].Status != "unverified" {
+		t.Fatal("C class cannot inherit the older A-class report")
+	}
+	for _, p := range m.Pairs {
+		if p.Right == 5 {
+			if p.Change != nil || p.Current.Weight != nil {
+				t.Fatal("unverified quarter")
+			}
+			continue
+		}
+		if p.Previous == nil || p.Change == nil {
+			t.Fatalf("missing prior for %d/%d", p.Left, p.Right)
+		}
+		if p.Right == 4 && p.Previous.Right.Coverage.String() != "73.7" {
+			t.Fatal(p.Previous.Right)
+		}
+	}
+	before, err := a.Matrix([]string{"003096", "110022"}, quarterEnd, added.Add(-time.Second))
+	if err != nil || before.Pairs[0].Current.Weight == nil || before.Pairs[0].Previous != nil || before.Pairs[0].Change != nil {
+		t.Fatal("a later transcription must not change earlier results")
 	}
 }

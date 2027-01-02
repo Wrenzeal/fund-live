@@ -1,0 +1,79 @@
+name: fundlive-rc31
+x-runtime: &runtime
+  image: ${RC_IMAGE:?Set RC_IMAGE to a reviewed local postgres:15-alpine image digest}
+  pull_policy: never
+  restart: unless-stopped
+  logging:
+    driver: local
+    options: { max-size: 5m, max-file: '2' }
+services:
+  db:
+    <<: *runtime
+    environment:
+      POSTGRES_USER: fundlive
+      POSTGRES_DB: fundlive
+      POSTGRES_PASSWORD: ${RC_DB_PASSWORD:?Generate a separate staging password}
+    volumes:
+      - rcdb:/var/lib/postgresql/data
+      - ./schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    networks: [ledger]
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'fundlive', '-d', 'fundlive']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    mem_limit: 384m
+    cpus: 0.5
+  api:
+    <<: *runtime
+    user: '65534:65534'
+    entrypoint: [/app/api]
+    working_dir: /app
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    mem_limit: 384m
+    cpus: 0.5
+    pids_limit: 96
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ['127.0.0.1:18973:8080']
+    networks: [ledger, outbound]
+    environment:
+      STORAGE_MODE: postgres
+      DB_HOST: db
+      DB_PORT: '5432'
+      DB_USER: fundlive
+      DB_NAME: fundlive
+      DB_PASSWORD: ${RC_DB_PASSWORD:?Generate a separate staging password}
+      DB_AUTO_MIGRATE: 'false'
+      DB_LOG_LEVEL: silent
+      APP_ENV: staging
+      PORT: '8080'
+      AUTH_COOKIE_NAME: fundlive_rc31_session
+      AUTH_COOKIE_SECURE: 'false'
+      AUTH_EMAIL_CODE_ENABLED: 'false'
+      REDIS_URL: redis://127.0.0.1:1/0
+      FUNDLIVE_DISCLOSURE_DIR: /app/disclosures
+      ESTIMATE_ACCURACY_DIR: /samples
+      ESTIMATE_ACCURACY_FUNDS: ${RC_SAMPLE_CODES:-}
+      GOMEMLIMIT: 260MiB
+      GOMAXPROCS: '2'
+    volumes:
+      - ./api:/app/api:ro
+      - ./crawler:/app/crawler:ro
+      - ./check-accuracy:/app/check-accuracy:ro
+      - ./disclosures:/app/disclosures:ro
+      - ./samples:/samples
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-T', '5', '-O', '/dev/null', 'http://127.0.0.1:8080/health']
+      interval: 45s
+      timeout: 7s
+      retries: 3
+      start_period: 10s
+networks:
+  ledger:
+    internal: true
+  outbound: {}
+volumes:
+  rcdb: {}
